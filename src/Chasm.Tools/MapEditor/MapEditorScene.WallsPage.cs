@@ -519,7 +519,14 @@ public sealed partial class MapEditorScene
     private void BuildPreview()
     {
         if (_capDraft is not null) { BuildCapDraftPreview(); return; }
-        if (_previewOnTile && _tile is not null && _floor is not null) { BuildWallPreviewOnTile(); return; }
+        if (_previewOnTile && _tile is not null && _floor is not null)
+        {
+            BuildWallPreviewOnTile();
+            // Wall ends step on a tile without ends of this wall: open a gap (preview only) so the ends show.
+            _capTempGap = null;
+            if (_wallStep == WallStep.EndCaps && _wall is not null && CapDraftEnds().Count == 0) TryTemporaryGap();
+            return;
+        }
         _previewBaseVariants = new();
         var w = _wall!;
         bool up = w.Kind == MaterialKind.WallUp;

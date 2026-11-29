@@ -55,6 +55,8 @@ public sealed partial class MapEditorScene
         }
 
         Ui.Hint("End 1, the straight cut, is used everywhere. Drawn ends can be swapped in on specific spots (Walls page > Swap corners & ends).");
+        if (_capTempGap is not null)
+            Ui.ColoredWrapped(Ui.Blue, "Your tile has no ends of this wall (a wall ends next to cells painted 'No wall here...'), so the preview opens a one-cell gap to show them. Only in the preview.");
         for (int i = 0; i < list.Count; i++)
         {
             if (i > 0) ImGui.SameLine(0, 4);
