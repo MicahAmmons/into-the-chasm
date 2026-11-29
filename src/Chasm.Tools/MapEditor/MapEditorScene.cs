@@ -67,7 +67,8 @@ public sealed partial class MapEditorScene : Scene
         Services.Canvas.ResetView();
         ToolContext.Wizards.Inspector.CellPicker = cb => { _cellPick = cb; Status("Click a cell on the map (Esc cancels)."); };
         Art.ArtLibrary.KeysMoved += OnArtMoved;
-        if (_openOnStart is not null && Services.Defs.TryGet<TileDef>(_openOnStart, out var t)) Open(t);
+        if (_lab) OpenLab();
+        else if (_openOnStart is not null && Services.Defs.TryGet<TileDef>(_openOnStart, out var t)) Open(t);
         // Dev convenience for automated screenshots: CHASM_EDITOR=tool[:panel][:neighbours][:mat=<id>][:cut][:dup][:warp][:place=<prefab>][:prefab=<prefab>][:wall=<id>][:step=<n>][:swap][:game]
         if (_tile is not null && Environment.GetEnvironmentVariable("CHASM_EDITOR") is { } dev)
         {
@@ -105,6 +106,10 @@ public sealed partial class MapEditorScene : Scene
                 if (parts.FirstOrDefault(x => x.StartsWith("step=")) is { } sd && int.TryParse(sd[5..], out int si)) GoToStep((WallStep)si);
                 if (parts.FirstOrDefault(x => x.StartsWith("variant=")) is { } vd && int.TryParse(vd[8..], out int vi)) { _variantTab = vi; PreviewChanged(); }
                 if (parts.Contains("capdraft")) StartCapDraft(_wall!);
+                // slant=<x> / recede=<k>: try the lab's lean and depth (in memory only).
+                if (parts.Contains("nowarp")) { _wall!.Warp = null; PreviewChanged(); }
+                if (parts.FirstOrDefault(x => x.StartsWith("slant=")) is { } sl && float.TryParse(sl[6..], System.Globalization.CultureInfo.InvariantCulture, out float slv)) { _wall!.Slant = slv; PreviewChanged(); }
+                if (parts.FirstOrDefault(x => x.StartsWith("recede=")) is { } rc && float.TryParse(rc[7..], System.Globalization.CultureInfo.InvariantCulture, out float rcv)) { _wall!.Recede = rcv; PreviewChanged(); }
             }
             // cloudprefab=<id>: add a cloud prefab to the floor's bottom clouds (unsaved) and open it.
             if (parts.FirstOrDefault(x => x.StartsWith("cloudprefab=")) is { } cp && _floor is not null && Services.Defs.TryGet<CloudPrefabDef>(cp[12..], out var cpDev))
@@ -138,7 +143,7 @@ public sealed partial class MapEditorScene : Scene
         Services.TileVisuals.LiveEditing = false;
         ToolContext.Wizards.Inspector.CellPicker = null;
         Art.ArtLibrary.KeysMoved -= OnArtMoved;
-        if (_tile is not null && _history.Count > 0) WriteRecovery();
+        if (_tile is not null && _history.Count > 0 && !_lab) WriteRecovery();
         DisposeNeighbours();
     }
 
@@ -192,8 +197,8 @@ public sealed partial class MapEditorScene : Scene
         _askUnsaved = true;
     }
 
-    private bool HasUnsaved =>
-        _tile is not null && (_isNewTile ? _history.Count > 1 : TileJson() != _savedTileJson) || FloorDirty;
+    private bool HasUnsaved => !_lab && (
+        _tile is not null && (_isNewTile ? _history.Count > 1 : TileJson() != _savedTileJson) || FloorDirty);
 
     private bool FloorDirty => _floor is not null && ChasmJson.Serialize(_floor) != _savedFloorJson;
 
@@ -210,6 +215,7 @@ public sealed partial class MapEditorScene : Scene
     private bool Save()
     {
         if (_tile is null) return false;
+        if (_lab) { Status("Wall Lab: the test tile isn't saved. Walls save with 'Save wall' in the builder."); return false; }
         string id = ProposedId();
         if (_isNewTile && Services.Defs.Exists(typeof(TileDef), id)) { Status($"A tile with id '{id}' already exists. Change the name or X/Y."); return false; }
         if (CoordinateClash(_tile.Floor, _tile.X, _tile.Y) is { } clash) { Status($"{clash.Id} already sits at those coordinates."); return false; }
@@ -295,7 +301,7 @@ public sealed partial class MapEditorScene : Scene
     private void UpdateRecovery(float dt)
     {
         _recoveryTimer -= dt;
-        if (!_recoveryDue || _recoveryTimer > 0 || _tile is null) return;
+        if (!_recoveryDue || _recoveryTimer > 0 || _tile is null || _lab) return;
         WriteRecovery();
     }
 
@@ -375,7 +381,7 @@ public sealed partial class MapEditorScene : Scene
     public override void Update(float dt)
     {
         _statusTime -= dt;
-        if (!(_gameView && _tile is not null)) ToolContext.MenuBar(Services, _tile is null ? "Map Editor" : $"Map Editor - {(_isNewTile ? "(new)" : _tile.Id)}{(HasUnsaved ? " *" : "")}", Menus);
+        if (!(_gameView && _tile is not null)) ToolContext.MenuBar(Services, _lab ? "Wall Lab (test tile, not saved)" : _tile is null ? "Map Editor" : $"Map Editor - {(_isNewTile ? "(new)" : _tile.Id)}{(HasUnsaved ? " *" : "")}", Menus);
 
         if (_tile is null) { StartDialog(); DeletePopup(); ToolContext.Wizards.Draw(); return; }
 

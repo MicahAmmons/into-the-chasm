@@ -638,4 +638,31 @@ public class RegionMaskTests
         Assert.Equal(1f, At(m, bottom.X, bottom.Y), 2);
         Assert.Equal(0f, At(m, bottom.X, bottom.Y - 64 * 2.4f), 2);
     }
+
+    [Fact]
+    public void Wall_slant_leans_every_column_the_same_and_depth_shortens_far_bands()
+    {
+        var wall = new WallDef { Texture = "x.png", LipLine = 0, Slant = 0.5f, Recede = 1f };
+        var piece = new WallPiece { Wall = wall, Lip = new System.Numerics.Vector2(500, 300) };
+        var map = piece.Mapper(200, 400);
+        // The lip and the far edge stay put; the far edge has slid sideways by slant x height.
+        Assert.Equal(300f, map(0.3f, 0).Y, 3);
+        Assert.Equal(700f, map(0.3f, 1).Y, 3);
+        Assert.Equal(map(0, 0).X + 0.5f * 400, map(0, 1).X, 2);
+        // Every column leans the same way by the same amount (parallel lines, no pinch).
+        float lean0 = map(0, 1).X - map(0, 0).X, lean1 = map(1, 1).X - map(1, 0).X;
+        Assert.Equal(lean0, lean1, 2);
+        Assert.Equal(map(1, 0).X - map(0, 0).X, map(1, 1).X - map(0, 1).X, 2);
+        // Each column is a straight line: the midpoint sits on the line between its ends.
+        var a = map(0.5f, 0); var b = map(0.5f, 1); var mid = map(0.5f, 0.5f);
+        float tMid = (mid.Y - a.Y) / (b.Y - a.Y);
+        Assert.Equal(a.X + tMid * (b.X - a.X), mid.X, 2);
+        // Bands near the lip are taller than far ones: (1 + k)^2 = 4 to 1.
+        float near = map(0, 0.01f).Y - map(0, 0).Y, far = map(0, 1).Y - map(0, 0.99f).Y;
+        Assert.InRange(near / far, 3.5f, 4.5f);
+        // Off = exactly the old corner-pinned picture.
+        wall.Slant = 0; wall.Recede = 0;
+        Assert.Equal(new System.Numerics.Vector2(400, 300), piece.Corners(200, 400)[0]);
+        Assert.Equal(new System.Numerics.Vector2(600, 700), piece.Corners(200, 400)[2]);
+    }
 }

@@ -145,6 +145,10 @@ public sealed class WallDef : Def
     public bool FlipX { get; set; }
     public bool FlipY { get; set; }
     public MaterialWarp? Warp { get; set; }
+    [Range(-1.5f, 1.5f), Tooltip("Leans every vertical line of the picture by the same amount (sideways per down), pivoting on the lip. Negative leans the other way. Right faces mirror it.")]
+    public float Slant { get; set; }
+    [Range(0, 4), Tooltip("Depth: the picture's bands get shorter the further they are from the walkway edge, as if the wall falls away from you. 0 = off.")]
+    public float Recede { get; set; }
     [Range(1, 10)] public int Depth { get; set; } = 4;
     [Range(1, 24)] public int MaxRun { get; set; } = 12;
 
@@ -166,6 +170,18 @@ public sealed class WallDef : Def
 
     /// <summary>Steps of the wall builder that have been approved.</summary>
     [Hidden] public List<string> Approved { get; set; } = new();
+
+    /// <summary>
+    /// <see cref="Recede"/> applied to a distance <paramref name="y"/> from the lip (either sign),
+    /// where the picture's edge on that side is <paramref name="span"/> away. The edge stays put;
+    /// bands near the lip get taller and far ones shorter: the nearest band is (1 + k)^2 times the
+    /// height of the farthest.
+    /// </summary>
+    public static float Receded(float y, float span, float k)
+    {
+        if (k <= 0 || span < 1) return y;
+        return y * (1 + k) / (1 + k * MathF.Abs(y) / span);
+    }
 
     // ---- older files (one corner / cap setting): folded into the first variant when loaded
     [Hidden, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -327,19 +343,39 @@ public sealed class WallPiece
     /// <summary>Screen corners (TL, TR, BR, BL) of the piece's picture.</summary>
     public Vector2[] Corners(int texW, int texH)
     {
+        var map = Mapper(texW, texH);
+        return new[] { map(0, 0), map(1, 0), map(1, 1), map(0, 1) };
+    }
+
+    /// <summary>
+    /// Where the point (u, v) of the picture (0..1 across and down) lands on screen. On top of the
+    /// corner warp: <see cref="WallDef.Recede"/> shortens the picture's bands the further they are
+    /// from the lip (the edges stay put), and <see cref="WallDef.Slant"/> leans every vertical line
+    /// by the same amount, pivoting on the lip. Rims stay flat.
+    /// </summary>
+    public Func<float, float, Vector2> Mapper(int texW, int texH)
+    {
         float w = texW * Wall.Scale, h = texH * Wall.Scale;
         float top = -Wall.LipLine * h, bottom = (1 - Wall.LipLine) * h;
         var local = new[] { new Vector2(-w / 2, top), new Vector2(w / 2, top), new Vector2(w / 2, bottom), new Vector2(-w / 2, bottom) };
         var warp = Wall.Warp;
         if (warp is not null && RightFace && !string.IsNullOrEmpty(Wall.RightTexture)) warp = ArtMath.Mirrored(warp);
         if (warp is not null) for (int i = 0; i < 4; i++) local[i] += warp.Get(i);
-        for (int i = 0; i < 4; i++) local[i] = new Vector2(local[i].X, local[i].Y + Skew * local[i].X);
+        var hom = Homography.SquareToQuad(local[0], local[1], local[2], local[3]);
+        float slant = Rim ? 0 : Wall.Slant, recede = Rim ? 0 : Math.Max(0, Wall.Recede), skew = Skew;
+        float below = bottom, above = -top;
         var anchor = Lip;
         if (Rim) anchor += new Vector2(0, Up ? Wall.RimHeight : -Wall.RimHeight);
-        var pts = local.Select(p => anchor + p).ToArray();
-        if (Mirror) pts = new[] { M(pts[1]), M(pts[0]), M(pts[3]), M(pts[2]) };
-        return pts;
-        Vector2 M(Vector2 p) => new(2 * anchor.X - p.X, p.Y);
+        bool mirror = Mirror;
+        return (u, v) =>
+        {
+            var p = hom.Map(mirror ? 1 - u : u, v);
+            float y = p.Y;
+            if (recede > 0) y = WallDef.Receded(y, y >= 0 ? below : above, recede);
+            float x = p.X + slant * y;
+            y += skew * x;
+            return mirror ? new Vector2(anchor.X - x, anchor.Y + y) : new Vector2(anchor.X + x, anchor.Y + y);
+        };
     }
 
     /// <summary>
@@ -348,14 +384,19 @@ public sealed class WallPiece
     /// (one picture width apart), so making a path longer never slides the art already there.
     /// Other pieces: the one picture.
     /// </summary>
-    public List<Vector2[]> Copies(int texW, int texH, float minX, float maxX)
+    public List<Vector2[]> Copies(int texW, int texH, float minX, float maxX) => CopyOffsets(texW, texH, minX, maxX).Select(x => x.corners).ToList();
+
+    /// <summary><see cref="Copies"/>, with how far each copy is moved from the first (add it to <see cref="Mapper"/>).</summary>
+    public List<(Vector2[] corners, Vector2 offset)> CopyOffsets(int texW, int texH, float minX, float maxX)
     {
         var one = Corners(texW, texH);
         float w = texW * Wall.Scale;
-        if (Kind is not (WallPieceKind.Face or WallPieceKind.Rim) || w < 8) return new() { one };
-        var list = new List<Vector2[]>();
-        int k0 = (int)MathF.Floor((minX - w / 2) / w) - 1, k1 = (int)MathF.Ceiling((maxX + w / 2) / w) + 1;
-        if (k1 - k0 > 60) return new() { one };
+        if (Kind is not (WallPieceKind.Face or WallPieceKind.Rim) || w < 8) return new() { (one, Vector2.Zero) };
+        var list = new List<(Vector2[], Vector2)>();
+        // Slant / warp can push a copy's corners well past its own width: look that much further out.
+        int reach = (int)MathF.Ceiling(one.Max(p => MathF.Abs(p.X - Lip.X)) / w);
+        int k0 = (int)MathF.Floor((minX - w / 2) / w) - reach, k1 = (int)MathF.Ceiling((maxX + w / 2) / w) + reach;
+        if (k1 - k0 > 80) return new() { (one, Vector2.Zero) };
         for (int k = k0; k <= k1; k++)
         {
             float dx = k * w - Lip.X;
@@ -363,9 +404,9 @@ public sealed class WallPiece
             var c = one.Select(p => p + d).ToArray();
             // Only copies that reach into the span.
             if (c.Max(p => p.X) < minX || c.Min(p => p.X) > maxX) continue;
-            list.Add(c);
+            list.Add((c, d));
         }
-        return list.Count > 0 ? list : new() { one };
+        return list.Count > 0 ? list : new() { (one, Vector2.Zero) };
     }
 }
 

@@ -222,9 +222,11 @@ public sealed class TileVisuals : IDisposable
         Texture2D tex = piece.IsOverlay ? _textures.Pixel : _textures.Get(piece.Texture);
         // The picture, repeated along long walls (copies fixed to the world, so they never slide).
         var copies = piece.IsOverlay
-            ? new() { new[] { new System.Numerics.Vector2(rect.Left, rect.Top), new System.Numerics.Vector2(rect.Right, rect.Top), new System.Numerics.Vector2(rect.Right, rect.Bottom), new System.Numerics.Vector2(rect.Left, rect.Bottom) } }
-            : piece.Copies(tex.Width, tex.Height, rect.Left, rect.Right);
-        string content = $"{maskKey}#{piece.Kind}|{(piece.IsOverlay ? "" : piece.Texture)}|{piece.Tint}|{piece.Opacity:0.###}|{piece.Wall.FlipX}{piece.Wall.FlipY}{string.Concat(copies.Select(CornersKey))}";
+            ? new() { (new[] { new System.Numerics.Vector2(rect.Left, rect.Top), new System.Numerics.Vector2(rect.Right, rect.Top), new System.Numerics.Vector2(rect.Right, rect.Bottom), new System.Numerics.Vector2(rect.Left, rect.Bottom) }, System.Numerics.Vector2.Zero) }
+            : piece.CopyOffsets(tex.Width, tex.Height, rect.Left, rect.Right);
+        // Slant / depth bend the picture between its corners, so they're drawn point by point.
+        var map = piece.IsOverlay || (piece.Wall.Slant == 0 && piece.Wall.Recede <= 0) ? null : piece.Mapper(tex.Width, tex.Height);
+        string content = $"{maskKey}#{piece.Kind}|{(piece.IsOverlay ? "" : piece.Texture)}|{piece.Tint}|{piece.Opacity:0.###}|{piece.Wall.FlipX}{piece.Wall.FlipY}|s{piece.Wall.Slant:0.###}r{piece.Wall.Recede:0.###}{string.Concat(copies.Select(x => CornersKey(x.corners)))}";
         string identity = $"wall:{piece.Kind}:{piece.Up}:{piece.RightFace}:{piece.Lip.X:0.#},{piece.Lip.Y:0.#}";
         bool flipX = !piece.IsOverlay && piece.Wall.FlipX, flipY = !piece.IsOverlay && piece.Wall.FlipY;
         // Distance haze: the haze colour laid over the picture where the fade says (before the mask cuts it).
@@ -232,7 +234,9 @@ public sealed class TileVisuals : IDisposable
         var hazeCol = hazeTex is null ? Color.Transparent : TileRenderer.ParseColor(piece.Fade!.Value.HazeColor, Color.LightGray);
         Piece(identity, content, mask, rect, target, r =>
         {
-            foreach (var c in copies) DrawQuad(tex, c, piece.Tint, flipX, flipY, piece.IsOverlay ? piece.Opacity : 1f, r);
+            foreach (var (c, d) in copies)
+                if (map is null) DrawQuad(tex, c, piece.Tint, flipX, flipY, piece.IsOverlay ? piece.Opacity : 1f, r);
+                else DrawMesh(tex, (u, v) => map(u, v) + d, piece.Tint, flipX, flipY, 1f, r);
             if (hazeTex is null) return;
             _batch.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend, SamplerState.LinearClamp);
             _batch.Draw(hazeTex, new Rectangle(0, 0, r.Width, r.Height), hazeCol);
@@ -540,6 +544,12 @@ public sealed class TileVisuals : IDisposable
     public void DrawQuad(Texture2D tex, System.Numerics.Vector2[] c, string tintHex, bool flipX, bool flipY, float opacity = 1f, Rectangle? into = null)
     {
         var h = Homography.SquareToQuad(c[0], c[1], c[2], c[3]);
+        DrawMesh(tex, h.Map, tintHex, flipX, flipY, opacity, into);
+    }
+
+    /// <summary>One copy of a texture bent onto the screen by <paramref name="map"/> ((u, v) of the picture, 0..1, to screen), as a fine mesh.</summary>
+    public void DrawMesh(Texture2D tex, Func<float, float, System.Numerics.Vector2> map, string tintHex, bool flipX, bool flipY, float opacity = 1f, Rectangle? into = null)
+    {
         var tint = TileRenderer.ParseColor(tintHex, Color.White) * opacity;
         int n = WarpGrid;
         _warpVerts ??= new VertexPositionColorTexture[(n + 1) * (n + 1)];
@@ -559,7 +569,7 @@ public sealed class TileVisuals : IDisposable
             for (int x = 0; x <= n; x++)
             {
                 float u = x / (float)n, v = y / (float)n;
-                var p = h.Map(u, v);
+                var p = map(u, v);
                 float tu = flipX ? 1 - u : u, tv = flipY ? 1 - v : v;
                 _warpVerts[y * (n + 1) + x] = new VertexPositionColorTexture(new Vector3(p.X, p.Y, 0), tint, new Vector2(tu, tv));
             }
