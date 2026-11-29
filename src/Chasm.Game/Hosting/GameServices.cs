@@ -31,4 +31,8 @@ public sealed class GameServices
 
     /// <summary>Total seconds since start, for shaders and animated UI.</summary>
     public double TotalTime { get; internal set; }
+
+    /// <summary>The clouds' own clock: runs with the game unless <see cref="CloudsPaused"/> (editors pause it while you draw).</summary>
+    public double CloudTime { get; internal set; }
+    public bool CloudsPaused { get; set; }
 }

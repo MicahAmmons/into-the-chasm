@@ -133,7 +133,7 @@ public sealed partial class MapEditorScene
     private bool SheetScrollZoom(InputState input, int wheel)
     {
         if (_sheetMaterial is not { } reference || wheel == 0) return false;
-        if (!(input.KeyHeld(Keys.LeftShift) || input.KeyHeld(Keys.RightShift))) return false;
+        if (!ImGui.GetIO().KeyShift) return false; // through ImGui: works while a panel has keyboard focus
         var m = _tile!.FindMaterial(reference, _floor);
         if (m is null) return false;
         m.Scale = Math.Clamp(m.Scale * MathF.Pow(1.0015f, wheel), 0.1f, 4f);

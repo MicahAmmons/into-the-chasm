@@ -45,7 +45,7 @@ public static class CloudRenderer
     public static void DrawLayer(SpriteBatch b, GameServices s, CloudLayer layer, Vector2 shift, int screenW = 1920)
     {
         var tex = s.Textures.Get(layer.Texture);
-        var motion = layer.MotionAt(s.TotalTime);
+        var motion = layer.MotionAt(s.CloudTime);
         float scale = Math.Clamp(layer.Scale * motion.ScaleMul, 0.05f, 16f);
         float w = tex.Width * scale, h = tex.Height * scale;
         if (w < 4 || h < 4) return;
@@ -109,7 +109,7 @@ public static class CloudRenderer
         b.Begin(SpriteSortMode.Deferred, blend, SamplerState.LinearClamp);
         for (int y = 0; y < 1080; y += RippleBand)
         {
-            float dx = layer.RippleShiftAt(s.TotalTime, y + RippleBand * 0.5f);
+            float dx = layer.RippleShiftAt(s.CloudTime, y + RippleBand * 0.5f);
             int sx = Math.Clamp((int)MathF.Round(pad - dx), 0, pad * 2);
             b.Draw(_rippleTarget, new Rectangle(0, y, 1920, RippleBand), new Rectangle(sx, y, 1920, RippleBand), Color.White);
         }

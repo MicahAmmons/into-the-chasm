@@ -136,6 +136,7 @@ public sealed partial class MapEditorScene : Scene
                     if (parts.Contains("capcutall") && _drawCells is not null)
                     {
                         foreach (var c in _drawCells) { Array.Fill(c, 0f); c[0] = 1f; } // all cut but one pixel, so the cells stay masks
+                        if (parts.Contains("caphalf")) foreach (var c in _drawCells) for (int k = 0; k < c.Length; k++) c[k] = (k % DrawRes) < 20 ? 1f : 0f; // keep the inner third
                         PushDrawToRows();
                     }
                     if (parts.Contains("capsave")) EndCapDraft(keep: true);
@@ -213,6 +214,7 @@ public sealed partial class MapEditorScene : Scene
         Services.Canvas.Region = null;
         Services.Canvas.ResetView();
         Services.TileVisuals.LiveEditing = false;
+        Services.CloudsPaused = false;
         ToolContext.Wizards.Inspector.CellPicker = null;
         Art.ArtLibrary.KeysMoved -= OnArtMoved;
         if (_tile is not null && _history.Count > 0) WriteRecovery();
@@ -499,7 +501,9 @@ public sealed partial class MapEditorScene : Scene
         if (_tile is null) { StartDialog(); DeletePopup(); ToolContext.Wizards.Draw(); return; }
 
         var input = Services.Input;
-        bool ctrl = input.KeyHeld(Keys.LeftControl) || input.KeyHeld(Keys.RightControl);
+        // Ctrl from ImGui: the game's keys read as "up" while a panel has keyboard focus, which made
+        // a trackpad pinch (Ctrl + scroll) pan instead of zoom after clicking anything in a panel.
+        bool ctrl = ImGui.GetIO().KeyCtrl;
         if (_gameView)
         {
             // Art only: no panels, tools or overlays. The toggle stays on screen.
@@ -548,6 +552,8 @@ public sealed partial class MapEditorScene : Scene
                 Console.WriteLine($"[bench] average bake {Chasm.Game.World.TileVisuals.TicksToMs(_benchTotal) / 30:0.0} ms  (walls {Chasm.Game.World.TileVisuals.TicksToMs(tv.WallsTicks) / 30:0.0} ms, masks {Chasm.Game.World.TileVisuals.TicksToMs(tv.MaskTicks) / 30:0.0} ms), {_benchRedrawn / 30.0:0.0} piece(s) redrawn per bake");
         }
         // Sliders / drags in progress: let the tile bake skip frames so the editor stays smooth.
+        // Clouds hold still while you draw a wall end (their motion made strokes look stuttery).
+        Services.CloudsPaused = CapDrawing;
         Services.TileVisuals.LiveEditing = ImGui.IsAnyItemActive() || (_dragMode is not null) || _nudgeDragging || _sheetHandle >= 0 || _prefabHandle >= 0 || _lastStroke is not null;
         MaybeCommitSnapshot();
         UpdateRecovery(dt);

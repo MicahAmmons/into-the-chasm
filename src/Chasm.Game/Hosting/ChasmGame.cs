@@ -282,7 +282,9 @@ public sealed class ChasmGame : Microsoft.Xna.Framework.Game
             if (++_sizeMismatchFrames >= 5) { Diagnostics.Log.Write($"Back buffer {pp0.BackBufferWidth}x{pp0.BackBufferHeight} != window {cb.Size}; fixing"); SyncBackBuffer(); _sizeMismatchFrames = 0; }
         }
         else _sizeMismatchFrames = 0;
+        double was = Svc.TotalTime;
         Svc.TotalTime = gameTime.TotalGameTime.TotalSeconds;
+        if (!Svc.CloudsPaused) Svc.CloudTime += Math.Max(0, Svc.TotalTime - was);
         Svc.Textures.ProcessHotReload();
         Svc.DefReload.Process();
         Svc.Input.Update(Svc.Canvas, HasFocus);

@@ -73,7 +73,8 @@ public sealed partial class MapEditorScene
         }
         else if (_gestureQuiet > GestureEnd) _gesture = Gesture.None;
 
-        bool spaceDrag = input.KeyHeld(Keys.Space) && input.LeftHeld;
+        // Space through ImGui too (still not while typing in a text box).
+        bool spaceDrag = !ImGui.GetIO().WantTextInput && ImGui.IsKeyDown(ImGuiKey.Space) && input.LeftHeld;
         _panning = (spaceDrag || input.MiddleHeld) && (overCanvas || _panning);
         if (_panning) { canvas.Pan += input.MouseDelta.ToVector2(); _panTarget = null; }
         if (!input.KeyboardCapturedByUi)

@@ -300,8 +300,12 @@ public static class RegionMask
                     float v = depth / size - e.Row;             // 0..1 inside this slice
                     if (v < 0 || (v >= 1 && !(e.Hide && e.Last))) continue;
                     int i = y * area.W + (x - area.X);
-                    if (e.Hide) { if (u >= 0 && u <= 1) a[i] = 0f; continue; }
-                    float lx = (u - 0.5f) * aw - e.OffsetX, ly = (v - 0.5f) * size - e.OffsetY;
+                    // Past where the wall stops (u > 1) the mask carries on as its last column: the
+                    // straight trim sits a hair further out, and the sliver between them used to show
+                    // as a dotted line along the end.
+                    if (e.Hide) { if (u >= 0) a[i] = 0f; continue; }
+                    float uc = Math.Min(u, 1f);
+                    float lx = (uc - 0.5f) * aw - e.OffsetX, ly = (v - 0.5f) * size - e.OffsetY;
                     float rx = (lx * cos - ly * sin) / scale, ry = (lx * sin + ly * cos) / scale;
                     float su = rx / aw + 0.5f, sv = ry / size + 0.5f;
                     if (e.FlipY) sv = 1 - sv;
