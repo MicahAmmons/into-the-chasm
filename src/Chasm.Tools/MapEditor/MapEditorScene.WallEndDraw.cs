@@ -25,6 +25,8 @@ public sealed partial class MapEditorScene
     private float[][]? _drawCells;
     private bool CapDrawing => _drawCells is not null;
     private float _brushSize = 8f;
+    /// <summary>0 = hard edge; 1 = fades from the centre all the way out.</summary>
+    private float _brushSoftness;
     private bool _brushRestore;
     private Vector2? _lastStroke;
     private int _drawVersion;
@@ -145,7 +147,11 @@ public sealed partial class MapEditorScene
     private void Stamp(EndStencil frame, Vector2 c, bool restore)
     {
         var cells = _drawCells!;
-        float r = _brushSize, r2 = r * r, value = restore ? 1f : 0f;
+        float r = _brushSize, r2 = r * r;
+        // Soft brush: full strength inside the hard core, easing to nothing at the rim. Each pixel
+        // only ever moves toward the brush's goal (cut: never lighter, paint back: never darker), so
+        // going over the same spot again doesn't pile up past what one pass gives at that distance.
+        float core = r * (1 - Math.Clamp(_brushSoftness, 0f, 1f));
         // Only the slices near the brush (going from mask pixels to the screen leaves no gaps).
         var (centreRow, _, _) = frame.Locate(c.X, c.Y);
         int reach = (int)MathF.Ceiling(r / EndStencil.Size) + 1;
@@ -158,7 +164,13 @@ public sealed partial class MapEditorScene
                 {
                     var p = frame.Forward(frame.InnerX + (ix + 0.5f) / DrawRes * w, (row + (iy + 0.5f) / DrawRes) * EndStencil.Size);
                     float dx = p.X - c.X, dy = p.Y - c.Y;
-                    if (dx * dx + dy * dy <= r2) a[iy * DrawRes + ix] = value;
+                    float d2 = dx * dx + dy * dy;
+                    if (d2 > r2) continue;
+                    float dist = MathF.Sqrt(d2);
+                    float t = dist <= core ? 1f : 1f - (dist - core) / Math.Max(0.001f, r - core);
+                    t = t * t * (3 - 2 * t);   // smoothstep
+                    int k = iy * DrawRes + ix;
+                    a[k] = restore ? Math.Max(a[k], t) : Math.Min(a[k], 1 - t);
                 }
         }
     }
@@ -173,7 +185,13 @@ public sealed partial class MapEditorScene
         if (Ui.ToggleButton("Cut away", !_brushRestore, new Num.Vector2(0, 0), "Left mouse removes wall.")) _brushRestore = false;
         ImGui.SameLine(0, 4);
         if (Ui.ToggleButton("Paint back", _brushRestore, new Num.Vector2(0, 0), "Left mouse puts wall back.")) _brushRestore = true;
-        SliderRow("Size", 120, () => _brushSize, v => _brushSize = v, 1, 32, "%.0f px");
+        SliderRow("Size", 120, () => _brushSize, v => _brushSize = v, 1, 48, "%.0f px");
+        ImGui.TextUnformatted("Edge");
+        ImGui.SameLine(120);
+        if (Ui.ToggleButton("Hard", _brushSoftness <= 0, new Num.Vector2(0, 0), "A crisp edge.")) _brushSoftness = 0;
+        ImGui.SameLine(0, 4);
+        if (Ui.ToggleButton("Soft", _brushSoftness > 0, new Num.Vector2(0, 0), "Fades out toward the rim: crumbly, misty edges.")) { if (_brushSoftness <= 0) _brushSoftness = 0.6f; }
+        if (_brushSoftness > 0) SliderRow("Softness", 120, () => _brushSoftness, v => _brushSoftness = Math.Max(0.05f, v), 0.05f, 1f, "%.2f");
         ImGui.BeginDisabled(_drawUndo.Count == 0);
         if (ImGui.Button("Undo stroke") && _drawUndo.Count > 0) { _drawCells = _drawUndo[^1]; _drawUndo.RemoveAt(_drawUndo.Count - 1); PushDrawToRows(); }
         ImGui.EndDisabled();
@@ -216,16 +234,23 @@ public sealed partial class MapEditorScene
         if (CapDrawing && Services.Input.MouseInCanvas)
         {
             var m = Services.Input.MouseCanvas;
+            var bc = _brushRestore ? new Color(120, 255, 140) : new Color(255, 110, 90);
+            Circle(m, _brushSize, bc);
+            // Soft brush: the inner ring is where it's at full strength.
+            if (_brushSoftness > 0) Circle(m, _brushSize * (1 - _brushSoftness), bc * 0.5f);
+        }
+        batch.End();
+        static Vector2 V(System.Numerics.Vector2 p) => new(p.X, p.Y);
+        void Circle(Vector2 m, float radius, Color c)
+        {
+            if (radius < 0.5f) return;
             const int n = 28;
             for (int i = 0; i < n; i++)
             {
                 float t0 = i * MathF.Tau / n, t1 = (i + 1) * MathF.Tau / n;
-                d.Line(batch, m + new Vector2(MathF.Cos(t0), MathF.Sin(t0)) * _brushSize, m + new Vector2(MathF.Cos(t1), MathF.Sin(t1)) * _brushSize,
-                    _brushRestore ? new Color(120, 255, 140) : new Color(255, 110, 90), 1.2f * px);
+                d.Line(batch, m + new Vector2(MathF.Cos(t0), MathF.Sin(t0)) * radius, m + new Vector2(MathF.Cos(t1), MathF.Sin(t1)) * radius, c, 1.2f * px);
             }
         }
-        batch.End();
-        static Vector2 V(System.Numerics.Vector2 p) => new(p.X, p.Y);
     }
 
     /// <summary>

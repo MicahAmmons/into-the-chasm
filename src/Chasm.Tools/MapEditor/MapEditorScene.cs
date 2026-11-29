@@ -121,6 +121,7 @@ public sealed partial class MapEditorScene : Scene
                 {
                     StartCapDrawing(_capDraft);
                     _brushSize = 14;
+                    if (parts.Contains("capsoft")) { _brushSize = 22; _brushSoftness = 0.8f; }
                     if (parts.Contains("capstroke") && FocusedEnd()?.Frame is { } fr)
                     {
                         int n = _drawCells!.Length;
