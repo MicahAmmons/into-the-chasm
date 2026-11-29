@@ -630,7 +630,7 @@ public sealed class TileVisuals : IDisposable
         if (clips is not null) foreach (var c in clips) sb.Append("|c").Append(c.Key);
         if (ends is not null) foreach (var e in ends) sb.Append("|e").Append(e.Key);
         string baseKey = sb.ToString();    // + cut lines (corners, trims, caps): cheap to redo
-        string slot = baseKey + "|" + (fade is { } f0 ? $"{f0.Lower}/{f0.Angle}" : "none");
+        string slot = baseKey + "|" + (fade is { } f0 ? f0.EdgeKey : "none");
         string fadeKey = (fade?.ToString() ?? "none") + (bottom is { Count: > 0 } && fade is not null ? "|b" + string.Join(";", bottom.Select(x => x.Key)) : "");
         _tick++;
         if (_masks.TryGetValue(slot, out var hit) && _maskFade.TryGetValue(slot, out var had) && had == fadeKey && _maskArea.TryGetValue(slot, out var hitArea))
@@ -670,7 +670,7 @@ public sealed class TileVisuals : IDisposable
         if (fade is { } f)
         {
             // The fade's edge only depends on the cells and direction, not on the cut lines.
-            string edgeKey = shapeKey + "|" + f.Lower + "/" + f.Angle;
+            string edgeKey = shapeKey + "|" + f.EdgeKey;
             if (!_edges.TryGetValue(edgeKey, out var edge)) _edges[edgeKey] = edge = RegionMask.EdgeIn(b.area, b.inside, f);
             haze = f.Haze > 0 ? new float[a.Length] : null;
             RegionMask.ApplyFadeIn(b.area, a, edge, f, bottom, LoadStencil, haze);

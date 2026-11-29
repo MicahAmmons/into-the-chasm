@@ -85,9 +85,20 @@ public enum FadeAngle
 /// </summary>
 /// <param name="Curve">Shape of the thinning: 1 = even; above 1 stays solid longer then drops away; below 1 thins quickly at first.</param>
 /// <param name="Haze">0..1: how much the bottom of the fade takes on <paramref name="HazeColor"/> (distance haze).</param>
-public readonly record struct EdgeFade(bool Lower, float StartCells, float LengthCells, FadeAngle Angle, float Curve = 1f, float Haze = 0f, string HazeColor = "#a8acbc")
+/// <param name="LineX">Optional: the fade is measured from this exact line (through <paramref name="LineX"/>, <paramref name="LineY"/>
+/// with <paramref name="LineSlope"/>, screen px) instead of the cells' outline. Slanted walls use their edge line. NaN = off.</param>
+public readonly record struct EdgeFade(bool Lower, float StartCells, float LengthCells, FadeAngle Angle, float Curve = 1f, float Haze = 0f, string HazeColor = "#a8acbc",
+    float LineX = float.NaN, float LineY = 0f, float LineSlope = 0f, float Lean = 0f)
 {
     public const float CellPx = 64f;
+
+    public bool HasLine => !float.IsNaN(LineX);
+
+    /// <summary>This fade measured from a fixed line.</summary>
+    public EdgeFade WithLine(System.Numerics.Vector2 through, float slope, float lean = 0f) => this with { LineX = through.X, LineY = through.Y, LineSlope = slope, Lean = lean };
+
+    /// <summary>What the fade's starting edge depends on, beyond the cells (for caching).</summary>
+    public string EdgeKey => $"{Lower}/{Angle}" + (HasLine ? $"/L{LineX:0.#},{LineY:0.#},{LineSlope:0.###}" : "");
 }
 
 /// <summary>

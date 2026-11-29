@@ -158,6 +158,44 @@ public static class RegionMask
             float e = edge[x];
             if (float.IsNaN(e)) continue;
             float sx = (area.X + x) * 2 + 1;
+            if (f.Lean != 0 && bottom is { Count: > 0 } && loadStencil is not null)
+            {
+                // A slanted wall: each pixel takes the bottom shape of the spot up its lean, on the edge.
+                for (int y = 0; y < area.H; y++)
+                {
+                    float depth = Depth(y);
+                    float ux = sx - f.Lean * (f.Lower ? depth : -depth) * 2;
+                    BottomSegment? ls = null;
+                    float near = float.MaxValue;
+                    foreach (var sg in bottom)
+                    {
+                        if (ux >= sg.MinX && ux <= sg.MaxX) { ls = sg; break; }
+                        // Just past every shape (a slanted end): the nearest one, so the bottom doesn't jump.
+                        float d = Math.Min(Math.Abs(ux - sg.MinX), Math.Abs(ux - sg.MaxX));
+                        if (d < near && d < 160) { near = d; ls = sg; }
+                    }
+                    var limg = ls is null ? null : loadStencil(ls.Stencil);
+                    float alpha, ht;
+                    if (ls is null || limg is null) { float t = (depth - start) / len; alpha = depth <= start ? 1f : Thin(t); ht = Math.Min(1f, Math.Max(0, t)); }
+                    else
+                    {
+                        float lBot = BottomOf(f, ls), lH = Math.Max(1, ls.Height / 2), lTop = lBot - lH;
+                        float lu = ux / Math.Max(8, ls.Repeat);
+                        lu -= MathF.Floor(lu);
+                        if (ls.FlipX) lu = 1 - lu;
+                        float ls1 = Math.Max(0.5f, lTop + limg.ReachAt(lu) * lH - start), ls2 = Math.Max(0.5f, lBot - start);
+                        float lk = Math.Clamp(ls.Hardness, 0f, 1f);
+                        float tS = (depth - start) / ls1, tH = (depth - start) / ls2;
+                        float cut = depth <= lTop ? 1f : depth >= lBot ? 0f : limg.Sample(lu, (depth - lTop) / lH);
+                        alpha = (1 - lk) * Thin(tS) + lk * Thin(tH) * cut;
+                        ht = depth > start ? Math.Min(1f, (1 - lk) * tS + lk * tH) : 0;
+                    }
+                    if (alpha >= 1f) continue;
+                    a[y * area.W + x] *= alpha;
+                    if (haze is not null) haze[y * area.W + x] = ht * f.Haze;
+                }
+                continue;
+            }
             BottomSegment? seg = null;
             StencilImage? img = null;
             if (bottom is { Count: > 0 } && loadStencil is not null)
@@ -247,15 +285,19 @@ public static class RegionMask
             float scale = Math.Max(0.05f, e.Scale);
             // Reach one slice inward too, so a mask moved or grown toward the wall still shows.
             float xa = Math.Min(e.InnerX - w, e.EndX + 0.25f * w), xb = Math.Max(e.InnerX - w, e.EndX + 0.25f * w);
+            // A leaning end (the wall's slant) drifts sideways the deeper the slice.
+            float drift = e.Lean * (e.Row + 1.5f) * size * (e.Up ? -1 : 1);
+            if (drift < 0) xa += drift; else xb += drift;
             int x0 = Math.Max(area.X, (int)(xa / 2) - 1), x1 = Math.Min(area.X + area.W - 1, (int)(xb / 2) + 1);
             for (int x = x0; x <= x1; x++)
             {
                 float px = x * 2 + 1;
-                float u = (px - e.InnerX) / w;               // 0 inner side, 1 at the end
                 for (int y = 0; y < area.H; y++)
                 {
                     float py = (area.Y + y) * 2 + 1;
-                    float v = e.Depth(px, py) / size - e.Row;   // 0..1 inside this slice
+                    var (depth, ux) = e.Unlean(px, py);
+                    float u = (ux - e.InnerX) / w;               // 0 inner side, 1 at the end
+                    float v = depth / size - e.Row;             // 0..1 inside this slice
                     if (v < 0 || (v >= 1 && !(e.Hide && e.Last))) continue;
                     int i = y * area.W + (x - area.X);
                     if (e.Hide) { if (u >= 0 && u <= 1) a[i] = 0f; continue; }
@@ -301,6 +343,16 @@ public static class RegionMask
     public static float[] EdgeIn(MaskArea area, float[] inside, EdgeFade fade)
     {
         var raw = new float[area.W];
+        if (fade.HasLine)
+        {
+            // A fixed line (a slanted wall's edge): the cells' outline doesn't matter.
+            for (int x = 0; x < area.W; x++)
+            {
+                float px = (area.X + x) * 2 + 1;
+                raw[x] = (fade.LineY + fade.LineSlope * (px - fade.LineX)) / 2f;
+            }
+            return raw;
+        }
         for (int x = 0; x < area.W; x++)
         {
             raw[x] = float.NaN;

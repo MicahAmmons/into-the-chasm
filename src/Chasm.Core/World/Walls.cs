@@ -145,7 +145,7 @@ public sealed class WallDef : Def
     public bool FlipX { get; set; }
     public bool FlipY { get; set; }
     public MaterialWarp? Warp { get; set; }
-    [Range(-1.5f, 1.5f), Tooltip("Leans every vertical line of the picture by the same amount (sideways per down), pivoting on the lip. Negative leans the other way. Right faces mirror it.")]
+    [Range(-1.5f, 1.5f), Tooltip("Leans every vertical line of the picture by the same amount (sideways per down, on screen), pivoting on the lip. Every face, corner seam and wall end leans the same way. Negative leans left.")]
     public float Slant { get; set; }
     [Range(0, 4), Tooltip("Recede: the picture's bands get shorter the further they are from the walkway edge, as if the wall falls away from you. 0 = off.")]
     public float Recede { get; set; }
@@ -293,14 +293,27 @@ public enum WallPieceKind { Face, Bevel, Highlight, Shadow, Rim }
 /// toward the walkway. Pixels outside the picture are kept.
 /// </summary>
 public sealed record EndStencil(float InnerX, float EndX, float EdgeY, float Slope, int Row, bool Up, bool Hide, string Stencil,
-    float Rotation = 0, float OffsetX = 0, float OffsetY = 0, float Scale = 1, bool FlipY = false, bool Last = false)
+    float Rotation = 0, float OffsetX = 0, float OffsetY = 0, float Scale = 1, bool FlipY = false, bool Last = false, float Lean = 0)
 {
     /// <summary><see cref="Last"/>: the bottom slice of the wall; hiding it also hides the soft spill below.</summary>
     public const float Size = 64f;
-    public string Key => $"{InnerX:0.#},{EndX:0.#},{EdgeY:0.#},{Slope},{Row},{Up}:{(Hide ? "H" : Stencil)}{(FlipY ? "y" : "")}{(Last ? "L" : "")}/{Rotation:0.#},{OffsetX:0.#},{OffsetY:0.#},{Scale:0.##}";
+    public string Key => $"{InnerX:0.#},{EndX:0.#},{EdgeY:0.#},{Slope},{Row},{Up}:{(Hide ? "H" : Stencil)}{(FlipY ? "y" : "")}{(Last ? "L" : "")}/{Rotation:0.#},{OffsetX:0.#},{OffsetY:0.#},{Scale:0.##}/l{Lean:0.###}";
 
     /// <summary>Depth below (or above, for walls up) the edge line at screen x.</summary>
     public float Depth(float x, float y) => (Up ? -1 : 1) * (y - (EdgeY + Slope * (x - InnerX)));
+
+    /// <summary>
+    /// <see cref="Lean"/> (sideways per down, on screen; the wall's slant): the depth of a pixel and
+    /// its x moved back up the lean to the edge line, so the slices lean with the picture.
+    /// </summary>
+    public (float depth, float x) Unlean(float x, float y)
+    {
+        float d = Depth(x, y);
+        if (Lean == 0) return (d, x);
+        float k = 1 - Slope * Lean;
+        if (MathF.Abs(k) > 0.05f) d /= k;
+        return (d, x - Lean * (Up ? -d : d));
+    }
 }
 
 /// <summary>One drawn piece of a wall on a tile.</summary>
@@ -330,6 +343,15 @@ public sealed class WallPiece
     public float Opacity { get; set; } = 1f;
 
     public bool Rim => Kind == WallPieceKind.Rim;
+
+    /// <summary>How far the picture's vertical lines lean on screen (sideways per down): the wall's slant, the same on every face.</summary>
+    public float ScreenLean => Rim ? 0 : Wall.Slant;
+
+    /// <summary><see cref="ScreenLean"/> as an angle (for <see cref="ClipZone.Lean"/>).</summary>
+    public float ScreenLeanDegrees => MathF.Atan(ScreenLean) * 180f / MathF.PI;
+
+    /// <summary>Screen y of the edge line (the lip runs along it) at x.</summary>
+    public float EdgeYAt(float x) => Lip.Y + EdgeSlope * (x - Lip.X);
     public bool IsOverlay => Kind is WallPieceKind.Highlight or WallPieceKind.Shadow;
     public string Texture => RightFace && !string.IsNullOrEmpty(Wall.RightTexture) ? Wall.RightTexture : Wall.Texture;
     public string Tint => Kind switch
@@ -351,7 +373,8 @@ public sealed class WallPiece
     /// Where the point (u, v) of the picture (0..1 across and down) lands on screen. On top of the
     /// corner warp: <see cref="WallDef.Recede"/> shortens the picture's bands the further they are
     /// from the lip (the edges stay put), and <see cref="WallDef.Slant"/> leans every vertical line
-    /// by the same amount, pivoting on the lip. Rims stay flat.
+    /// by the same amount on screen, pivoting on the lip (left and right faces lean the same way, so
+    /// corners stay closed). Rims stay flat.
     /// </summary>
     public Func<float, float, Vector2> Mapper(int texW, int texH)
     {
@@ -362,7 +385,9 @@ public sealed class WallPiece
         if (warp is not null && RightFace && !string.IsNullOrEmpty(Wall.RightTexture)) warp = ArtMath.Mirrored(warp);
         if (warp is not null) for (int i = 0; i < 4; i++) local[i] += warp.Get(i);
         var hom = Homography.SquareToQuad(local[0], local[1], local[2], local[3]);
-        float slant = Rim ? 0 : Wall.Slant, recede = Rim ? 0 : Math.Max(0, Wall.Recede), skew = Skew;
+        float recede = Rim ? 0 : Math.Max(0, Wall.Recede), skew = Skew;
+        // Slant is a lean on screen, the same for every face (applied last, so the picture keeps its height).
+        float slant = Rim ? 0 : Wall.Slant;
         float below = bottom, above = -top;
         var anchor = Lip;
         if (Rim) anchor += new Vector2(0, Up ? Wall.RimHeight : -Wall.RimHeight);
@@ -370,11 +395,12 @@ public sealed class WallPiece
         return (u, v) =>
         {
             var p = hom.Map(mirror ? 1 - u : u, v);
-            float y = p.Y;
+            float y = p.Y;                                   // straight down from the edge line
             if (recede > 0) y = WallDef.Receded(y, y >= 0 ? below : above, recede);
-            float x = p.X + slant * y;
-            y += skew * x;
-            return mirror ? new Vector2(anchor.X - x, anchor.Y + y) : new Vector2(anchor.X + x, anchor.Y + y);
+            float x = p.X;
+            float sy = y + skew * x;
+            float sx = (mirror ? -x : x) + slant * y;
+            return new Vector2(anchor.X + sx, anchor.Y + sy);
         };
     }
 
@@ -538,6 +564,8 @@ public static class AutoWalls
                 EdgeSlope = (isLeft ^ up) ? Slope : -Slope,
                 Fade = fade,
             };
+            // A slanted face reaches past its own cells' outline, so its fade is measured from its edge line.
+            if (wall.Slant != 0 && fade is { } ff) { piece.Fade = ff.WithLine(piece.Lip, piece.EdgeSlope, wall.Slant); fade = piece.Fade; }
             // The columns under both ends of each edge: one column alone stops in a zig-zag of half
             // diamonds where the wall ends, so the picture wouldn't reach the end. The trims below
             // then cut the face straight.
@@ -573,9 +601,11 @@ public static class AutoWalls
                         // Left face keeps the left side (drawn first, hard); right face fades in.
                         // Along the whole line (not just inside the corner column): the cells either side
                         // interlock like teeth, and cutting only one column left a zig-zag down the corner.
+                        float seam = SeamLean(wall, v.Lean);
                         piece.Clips.Add(isLeft
-                            ? new ClipZone(null, x - bw / 2, KeepLeft: true, Ramp: false, v.Blend, v.Lean, point.Y)
-                            : new ClipZone(null, x + bw / 2, KeepLeft: false, Ramp: true, v.Blend, v.Lean, point.Y));
+                            ? new ClipZone(null, x - bw / 2, KeepLeft: true, Ramp: false, v.Blend, seam, point.Y)
+                            : new ClipZone(null, x + bw / 2, KeepLeft: false, Ramp: true, v.Blend, seam, point.Y));
+                        if (wall.Slant != 0) piece.Cells.AddRange(Around(point, wall.Depth, wall.Slant));
                         // The point is on the left face's right-hand end and the right face's left-hand end.
                         if (isLeft) cornerAtMax = true; else cornerAtMin = true;
                         if (isLeft) cornerExtras[w] = AddOuterCornerExtras(wall, v, col, point, fade, w);
@@ -591,14 +621,15 @@ public static class AutoWalls
                         var point = IsoGrid.CellCenter(notch) - new Vector2(0, s * IsoGrid.HalfH);
                         // The right face (from the up-left walkway) keeps the left half and fades in;
                         // the left face (from the up-right walkway, drawn first) keeps the right half.
-                        piece.Clips.Add(new ClipZone(null, point.X, KeepLeft: !isLeft, Ramp: !isLeft, v.Blend, v.Lean, point.Y));
+                        piece.Clips.Add(new ClipZone(null, point.X, KeepLeft: !isLeft, Ramp: !isLeft, v.Blend, SeamLean(wall, v.Lean), point.Y));
+                        if (wall.Slant != 0) piece.Cells.AddRange(Around(point, wall.Depth, wall.Slant));
                         if (isLeft) cornerAtMin = true; else cornerAtMax = true;
                         if (reportedInner.Add(notch))
                         {
                             junctions?.Add(new WallJunction(WallPart.InnerCorner, notch, point, wall, VariantAt(WallPart.InnerCorner, notch), up, wall.InnerCorners.Count));
                             if (v.Shadow > 0)
                             {
-                                var shadow = Strip(wall, WallPieceKind.Shadow, Around(point, wall.Depth), point, v.ShadowWidth, v.Lean, fade);
+                                var shadow = Strip(wall, WallPieceKind.Shadow, Around(point, wall.Depth, wall.Slant), point, v.ShadowWidth, SeamLean(wall, v.Lean), fade);
                                 shadow.Opacity = v.Shadow;
                                 overlays.Add(shadow);
                             }
@@ -622,7 +653,7 @@ public static class AutoWalls
                 bool endOnRight = isStart ? xdir < 0 : xdir > 0;
                 junctions?.Add(new WallJunction(WallPart.EndCap, col[0], IsoGrid.CellCenter(col[0]), wall, VariantAt(WallPart.EndCap, col[0]), up, wall.EndCapVariants.Count));
                 if (cap.Style == EndCapStyle.Soft)
-                    piece.Clips.Add(new ClipZone(null, cx, KeepLeft: endOnRight, Ramp: true, cap.Softness));
+                    piece.Clips.Add(new ClipZone(null, cx, KeepLeft: endOnRight, Ramp: true, cap.Softness, piece.ScreenLeanDegrees, piece.EdgeYAt(cx)));
                 else if (cap.Style == EndCapStyle.Stencil)
                 {
                     // Slice by slice down the end: keep, shape with a mask, or hide. The end is the last
@@ -637,7 +668,7 @@ public static class AutoWalls
                         var row = rows[i];
                         if (row.Mode == EndCapRowMode.Keep) continue;
                         piece.Ends.Add(new EndStencil(inner, cx, edgeY, slope, i, up, row.Mode == EndCapRowMode.Hide, row.Stencil,
-                            row.Rotation, row.OffsetX, row.OffsetY, row.Scale, row.FlipY, Last: i == col.Count - 1));
+                            row.Rotation, row.OffsetX, row.OffsetY, row.Scale, row.FlipY, Last: i == col.Count - 1, Lean: piece.ScreenLean));
                     }
                 }
             }
@@ -665,8 +696,34 @@ public static class AutoWalls
                 }
 
             // Trim to the edges' width (whole mask: the soft edge spills past cell borders).
-            if (!cornerAtMax) piece.Clips.Add(new ClipZone(null, maxX + 0.5f, KeepLeft: true, Ramp: false, 0));
-            if (!cornerAtMin) piece.Clips.Add(new ClipZone(null, minX - 0.5f, KeepLeft: false, Ramp: false, 0));
+            // With a slant they lean with the picture, so the face's ends follow its lines.
+            float lean = piece.ScreenLean, leanDeg = piece.ScreenLeanDegrees;
+            if (!cornerAtMax) piece.Clips.Add(new ClipZone(null, maxX + 0.5f, KeepLeft: true, Ramp: false, 0, leanDeg, piece.EdgeYAt(maxX)));
+            if (!cornerAtMin) piece.Clips.Add(new ClipZone(null, minX - 0.5f, KeepLeft: false, Ramp: false, 0, leanDeg, piece.EdgeYAt(minX)));
+            if (lean != 0)
+            {
+                // A leaning face reaches past its last column on the side it leans toward: hang more
+                // columns from the same edge line there (so the fade still starts at the edge), and
+                // let the leaning cut above trim them.
+                int side = Math.Sign(lean * s);                        // +1: the bottom drifts right
+                if (side > 0 ? !cornerAtMax : !cornerAtMin)
+                {
+                    float drift = Math.Abs(lean) * (wall.Depth + 1) * IsoGrid.CellHeight;
+                    int extra = (int)MathF.Ceiling(drift / IsoGrid.HalfW) + 1;
+                    var step = (isLeft ^ up) ? new CellCoord(1, 0) : new CellCoord(0, 1);  // along the edge line
+                    float limit = side > 0 ? maxX : minX;
+                    foreach (var end in new[] { run[0], run[^1] })
+                        for (int k = -extra; k <= extra; k++)
+                        {
+                            var at = new CellCoord(end.Q + k * step.Q, end.R + k * step.R);
+                            foreach (var c in Column(isLeft ? LeftN(at) : RightN(at), wall.Depth).Concat(Column(Down(at), wall.Depth)))
+                            {
+                                float cx = IsoGrid.CellCenter(c).X;
+                                if (side > 0 ? cx > limit - IsoGrid.HalfW : cx < limit + IsoGrid.HalfW) piece.Cells.Add(c);
+                            }
+                        }
+                }
+            }
             var distinct = piece.Cells.Distinct().ToList();
             piece.Cells.Clear();
             piece.Cells.AddRange(distinct);
@@ -690,16 +747,16 @@ public static class AutoWalls
                     Wall = wall, Kind = WallPieceKind.Bevel, Up = up, Lip = point, Skew = 0, Mirror = false, Fade = fade,
                     Shade = v.BevelShade ?? (wall.LeftShade + wall.RightShade) / 2f,
                 };
-                bevel.Cells.AddRange(Around(point, wall.Depth));
-                bevel.Clips.Add(new ClipZone(null, x - v.BevelWidth / 2, KeepLeft: false, Ramp: true, v.Blend, v.Lean, point.Y));
-                bevel.Clips.Add(new ClipZone(null, x + v.BevelWidth / 2, KeepLeft: true, Ramp: false, v.Blend, v.Lean, point.Y));
+                bevel.Cells.AddRange(Around(point, wall.Depth, wall.Slant));
+                bevel.Clips.Add(new ClipZone(null, x - v.BevelWidth / 2, KeepLeft: false, Ramp: true, v.Blend, SeamLean(wall, v.Lean), point.Y));
+                bevel.Clips.Add(new ClipZone(null, x + v.BevelWidth / 2, KeepLeft: true, Ramp: false, v.Blend, SeamLean(wall, v.Lean), point.Y));
                 bevels.Add(bevel);
                 made.Add(bevel);
                 edge = x - v.BevelWidth / 2; // the lit edge: where the left face turns onto the bevel
             }
             if (v.Highlight > 0)
             {
-                var hl = Strip(wall, WallPieceKind.Highlight, Around(point, wall.Depth), new Vector2(edge, point.Y), v.HighlightWidth, v.Lean, fade);
+                var hl = Strip(wall, WallPieceKind.Highlight, Around(point, wall.Depth, wall.Slant), new Vector2(edge, point.Y), v.HighlightWidth, SeamLean(wall, v.Lean), fade);
                 hl.Opacity = v.Highlight;
                 overlays.Add(hl);
                 made.Add(hl);
@@ -707,9 +764,13 @@ public static class AutoWalls
             return made;
         }
 
+        // A corner's own lean (degrees) plus the wall's slant: corner lines lean with the picture.
+        static float SeamLean(WallDef wall, float degrees) => wall.Slant == 0 ? degrees
+            : MathF.Atan(MathF.Tan(degrees * MathF.PI / 180f) + wall.Slant) * 180f / MathF.PI;
+
         // The empty cells under (or over) a corner point, one column either side included: a band down
         // the corner line crosses the tips of the neighbouring columns too.
-        List<CellCoord> Around(Vector2 point, int depth)
+        List<CellCoord> Around(Vector2 point, int depth, float lean = 0)
         {
             float reach = depth * IsoGrid.CellHeight + IsoGrid.CellHeight;
             return IsoGrid.AllCells.Where(c =>
@@ -717,7 +778,8 @@ public static class AutoWalls
                 if (!Void(c)) return false;
                 var p = IsoGrid.CellCenter(c);
                 float dy = (p.Y - point.Y) * s;
-                return Math.Abs(p.X - point.X) <= IsoGrid.HalfW + 1 && dy > -IsoGrid.HalfH && dy <= reach;
+                // With a slant the corner line leans: follow it down.
+                return Math.Abs(p.X - lean * (p.Y - point.Y) - point.X) <= IsoGrid.HalfW + 1 && dy > -IsoGrid.HalfH && dy <= reach;
             }).ToList();
         }
 

@@ -107,6 +107,10 @@ public sealed partial class MapEditorScene : Scene
                 if (parts.Contains("capdraft")) StartCapDraft(_wall!);
                 // nowarp / slant=<x> / recede=<k>: try a wall without its warp, or with slant and recede (in memory only).
                 if (parts.Contains("nowarp")) { _wall!.Warp = null; PreviewChanged(); }
+                if (parts.Contains("testshape")) { _previewOnTile = false; BuildPreview(); }
+                if (parts.Contains("helpers")) _previewHelpers = true;
+                if (parts.FirstOrDefault(x => x.StartsWith("zoom=")) is { } zm && float.TryParse(zm[5..], System.Globalization.CultureInfo.InvariantCulture, out float zv)) { _wall!.Scale = zv; PreviewChanged(); }
+                if (parts.Contains("nofade")) { _showFloorFade = false; BuildPreview(); }
                 if (parts.FirstOrDefault(x => x.StartsWith("slant=")) is { } sl && float.TryParse(sl[6..], System.Globalization.CultureInfo.InvariantCulture, out float slv)) { _wall!.Slant = slv; PreviewChanged(); }
                 if (parts.FirstOrDefault(x => x.StartsWith("recede=")) is { } rc && float.TryParse(rc[7..], System.Globalization.CultureInfo.InvariantCulture, out float rcv)) { _wall!.Recede = rcv; PreviewChanged(); }
             }
