@@ -254,6 +254,11 @@ public sealed class TileWallVariant
 /// <param name="EndOnRight">Wall ends: the wall stops on its right (as end masks are drawn) or its left (they're mirrored).</param>
 public sealed record WallJunction(WallPart Part, CellCoord Cell, Vector2 Point, WallDef Wall, int Index, bool Up, int Count, bool EndOnRight = true)
 {
+    /// <summary>Wall ends: where the end's masks sit (row 0, no mask), for drawing on it.</summary>
+    public EndStencil? Frame { get; init; }
+    /// <summary>Wall ends: how many 64 px slices the end column has here.</summary>
+    public int Slices { get; init; }
+
     /// <summary>The name of the variant in use (bottom shapes come from the fade the wall uses).</summary>
     public string VariantName(WallFade? fade) => Part switch
     {
@@ -309,6 +314,25 @@ public sealed record EndStencil(float InnerX, float EndX, float EdgeY, float Slo
     /// <see cref="Lean"/> (sideways per down, on screen; the wall's slant): the depth of a pixel and
     /// its x moved back up the lean to the edge line, so the slices lean with the picture.
     /// </summary>
+    /// <summary>The screen point at depth <paramref name="depth"/> below (above, walls up) the edge, at end-frame x <paramref name="ux"/> (the inverse of <see cref="Unlean"/>).</summary>
+    public Vector2 Forward(float ux, float depth)
+    {
+        float sign = Up ? -1 : 1;
+        float x = ux + Lean * sign * depth;
+        float y = EdgeY + Slope * (x - InnerX) + sign * depth * (1 - Slope * Lean);
+        return new Vector2(x, y);
+    }
+
+    /// <summary>Where a screen point falls in the end: which slice, and (u, v) inside it (0..1; u from the inner side to the end).</summary>
+    public (int row, float u, float v) Locate(float x, float y)
+    {
+        var (d, ux) = Unlean(x, y);
+        float u = (ux - InnerX) / (EndX - InnerX);
+        float rows = d / Size;
+        int row = (int)MathF.Floor(rows);
+        return (row, u, rows - row);
+    }
+
     public (float depth, float x) Unlean(float x, float y)
     {
         float d = Depth(x, y);
@@ -654,7 +678,14 @@ public static class AutoWalls
                 float xdir = !up && !isLeft ? -1 : 1;
                 float cx = EdgeMid(w, isLeft, up).X + (isStart ? -xdir : xdir) * IsoGrid.HalfW / 2;
                 bool endOnRight = isStart ? xdir < 0 : xdir > 0;
-                junctions?.Add(new WallJunction(WallPart.EndCap, col[0], IsoGrid.CellCenter(col[0]), wall, VariantAt(WallPart.EndCap, col[0]), up, wall.EndCapVariants.Count, endOnRight));
+                // The end's frame: from the inner side to where it stops, slices hanging from the edge line.
+                float inner = endOnRight ? cx - IsoGrid.HalfW : cx + IsoGrid.HalfW;
+                float slope = (isLeft ^ up) ? 0.5f : -0.5f;
+                var mid = EdgeMid(w, isLeft, up);
+                float edgeY = mid.Y + slope * (inner - mid.X);
+                var frame = new EndStencil(inner, cx, edgeY, slope, 0, up, false, "", Lean: piece.ScreenLean);
+                junctions?.Add(new WallJunction(WallPart.EndCap, col[0], IsoGrid.CellCenter(col[0]), wall, VariantAt(WallPart.EndCap, col[0]), up, wall.EndCapVariants.Count, endOnRight)
+                    { Frame = frame, Slices = col.Count });
                 if (cap.Style == EndCapStyle.Soft)
                     piece.Clips.Add(new ClipZone(null, cx, KeepLeft: endOnRight, Ramp: true, cap.Softness, piece.ScreenLeanDegrees, piece.EdgeYAt(cx)));
                 else if (cap.Style == EndCapStyle.Stencil)
@@ -662,10 +693,6 @@ public static class AutoWalls
                     // Slice by slice down the end: keep, shape with a mask, or hide. The end is the last
                     // edge's width of the face, from the inner side to where the wall stops.
                     var rows = cap.RowsFrom(combos);
-                    float inner = endOnRight ? cx - IsoGrid.HalfW : cx + IsoGrid.HalfW;
-                    float slope = (isLeft ^ up) ? 0.5f : -0.5f;
-                    var mid = EdgeMid(w, isLeft, up);
-                    float edgeY = mid.Y + slope * (inner - mid.X);
                     for (int i = 0; i < col.Count && i < rows.Count; i++)
                     {
                         var row = rows[i];

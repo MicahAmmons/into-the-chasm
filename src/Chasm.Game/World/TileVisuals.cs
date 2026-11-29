@@ -732,6 +732,16 @@ public sealed class TileVisuals : IDisposable
     private readonly Dictionary<string, StencilImage?> _stencils = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A stencil PNG's alpha, read back from the loaded texture (cached; cleared on hot reload).</summary>
+    /// <summary>
+    /// A mask picture that only lives in memory (e.g. one being drawn in the editor), used by
+    /// anything that names <paramref name="key"/>. Give each change a new key: cached masks
+    /// remember the pictures they were made from by name.
+    /// </summary>
+    public void PutStencil(string key, StencilImage image) => _stencils[key] = image;
+
+    /// <summary>Forgets an in-memory mask picture (see <see cref="PutStencil"/>).</summary>
+    public void DropStencil(string key) => _stencils.Remove(key);
+
     public StencilImage? LoadStencil(string key)
     {
         if (string.IsNullOrWhiteSpace(key)) return null;

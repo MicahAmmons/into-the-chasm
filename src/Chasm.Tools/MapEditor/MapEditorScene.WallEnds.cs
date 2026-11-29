@@ -120,6 +120,8 @@ public sealed partial class MapEditorScene
         _compareVariants = false;
         _capDraftAsCombo = true;
         _capFocus = 0;
+        _capFromLeft = false;      // right-hand ends first; if the tile only has left-hand ones, it switches
+        _capSideChosen = false;
         BuildPreview();
     }
 
@@ -175,8 +177,12 @@ public sealed partial class MapEditorScene
     /// <summary>Shaping wall ends from a left-hand end (the controls show it mirrored; it's stored for right-hand ends).</summary>
     private bool _capFromLeft;
 
+    /// <summary>The side was picked by hand (so the preview may open a gap to show it), not just defaulted.</summary>
+    private bool _capSideChosen;
+
     private void SetCapSide(bool fromLeft)
     {
+        _capSideChosen = true;
         if (_capFromLeft == fromLeft) return;
         _capFromLeft = fromLeft;
         _capFocus = 0;
@@ -229,6 +235,9 @@ public sealed partial class MapEditorScene
         }
         else Ui.Hint("A test block: one wall stopping on the right, in this wall's own picture and settings." + (_previewOnTile ? " (This wall has no straight stretch on your tile to open a gap in.)" : ""));
         bool changed = NameRow(d.Name, n => d.Name = n);
+        if (CapDrawing) { CapDrawPanel(); return changed; }
+        if (Ui.AccentButton("Draw it yourself...") && FocusedEnd()?.Frame is not null) StartCapDrawing(d);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draw the end's shape with the mouse, straight on the wall in the view.\nEach cell becomes its own mask; the whole end is saved as a combo too.");
         changed |= EndCapRows(d.Rows);
         ImGui.Spacing();
         ImGui.Checkbox("Also save it as a combo other walls can use", ref _capDraftAsCombo);
@@ -249,13 +258,21 @@ public sealed partial class MapEditorScene
     {
         var w = _wall;
         var d = _capDraft;
+        StopCapDrawing();
         _capDraft = null;
         if (w is not null && d is not null)
         {
-            if (!keep) { w.EndCapVariants.Remove(d); _variantTab = 0; }
+            if (!keep)
+            {
+                w.EndCapVariants.Remove(d); _variantTab = 0;
+                foreach (var k in _drawKeys) Services.TileVisuals.DropStencil(k);
+                _drawKeys.Clear();
+            }
             else
             {
                 d.Name = d.Name.Trim();
+                // Hand-drawn cells become PNGs of their own (usable alone from the mask grid).
+                WriteDrawnMasks(d);
                 if (_capDraftAsCombo)
                 {
                     var c = new EndCapComboDef { Name = d.Name, Rows = d.Rows.Select(ChasmJson.Clone).ToList() };
@@ -290,8 +307,14 @@ public sealed partial class MapEditorScene
         if (_previewOnTile && _tile is not null && _floor is not null)
         {
             BuildWallPreviewOnTile();
-            // No ends of this wall (on the side you're working from) on the tile: open a one-cell gap
-            // in it, in the preview only.
+            // Right-hand ends by default; if the tile only has left-hand ones, work from the left instead.
+            var have = CapDraftEnds();
+            if (!_capSideChosen && have.Count > 0 && !have.Any(e => e.EndOnRight != _capFromLeft))
+            {
+                _capFromLeft = !_capFromLeft;
+                Status($"This tile only has {(_capFromLeft ? "left" : "right")}-hand ends of this wall, so you're working from the {(_capFromLeft ? "left" : "right")}.");
+            }
+            // No ends of this wall on that side at all: open a one-cell gap in it, in the preview only.
             if (!CapDraftEnds().Any(e => e.EndOnRight != _capFromLeft)) TryTemporaryGap();
             if (CapDraftEnds().Count > 0) { FocusCapEnd(); return; }
         }

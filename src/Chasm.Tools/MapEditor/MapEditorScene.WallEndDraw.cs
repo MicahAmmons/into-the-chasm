@@ -1,0 +1,263 @@
+using Chasm.Core.World;
+using Chasm.Game.Input;
+using Chasm.Tools.ImGuiHost;
+using ImGuiNET;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Num = System.Numerics;
+
+namespace Chasm.Tools.MapEditor;
+
+/// <summary>
+/// Wall ends, drawn by hand: in the from-scratch view, paint straight onto the end of the wall in
+/// the preview (left mouse cuts away, right mouse paints back). Every 64 px slice of the end is its
+/// own 64x64 mask, so one stroke can run from one cell into the next. Strokes are stored the way
+/// round they look on a right-hand end, whichever end you draw on (left-hand ends mirror).
+///
+/// While drawing, the masks live in memory only. "Save &amp; add to wall" writes each slice as its own
+/// PNG in content/art/stencils/end caps/&lt;name&gt;/ (so it also shows in the mask grid to use alone)
+/// and, as before, the whole column as a combo other walls can use.
+/// </summary>
+public sealed partial class MapEditorScene
+{
+    private const int DrawRes = 64;
+    /// <summary>One keep (1) / cut (0) grid per slice of the end, top slice first. Null = not drawing.</summary>
+    private float[][]? _drawCells;
+    private bool CapDrawing => _drawCells is not null;
+    private float _brushSize = 8f;
+    private bool _brushRestore;
+    private Vector2? _lastStroke;
+    private int _drawVersion;
+    private readonly List<string> _drawKeys = new();
+    private readonly List<float[][]> _drawUndo = new();
+    private bool _drawDirty;
+    private long _drawSyncedAt;
+
+    private const string DrawKeyPrefix = "__draw/";
+
+    /// <summary>Starts drawing on the draft: the grids start from what its cells show now.</summary>
+    private void StartCapDrawing(EndCapVariant d)
+    {
+        int depth = Math.Max(1, _wall!.Depth);
+        while (d.Rows.Count < depth) d.Rows.Add(new EndCapRow());
+        _drawCells = d.Rows.Take(depth).Select(SampleRowGrid).ToArray();
+        _drawUndo.Clear();
+        _lastStroke = null;
+        PushDrawToRows();
+        Status("Drawing: left mouse cuts the end away, right mouse paints it back. Space+drag pans, scroll zooms.");
+    }
+
+    private void StopCapDrawing()
+    {
+        if (_drawCells is null) return;
+        if (_drawDirty) PushDrawToRows();
+        _drawCells = null;
+        _lastStroke = null;
+        _drawUndo.Clear();
+    }
+
+    /// <summary>What a cell row shows now, as a keep / cut grid (the mask's own placement included).</summary>
+    private float[] SampleRowGrid(EndCapRow row)
+    {
+        var a = new float[DrawRes * DrawRes];
+        if (row.Mode == EndCapRowMode.Hide) return a;
+        Array.Fill(a, 1f);
+        if (row.Mode != EndCapRowMode.Stencil || Services.TileVisuals.LoadStencil(row.Stencil) is not { } img) return a;
+        // The same placement maths as the renderer (RegionMask.ApplyEndsIn), for a right-hand end.
+        const float size = EndStencil.Size;
+        float rad = -row.Rotation * MathF.PI / 180f, cos = MathF.Cos(rad), sin = MathF.Sin(rad);
+        float scale = Math.Max(0.05f, row.Scale);
+        for (int y = 0; y < DrawRes; y++)
+            for (int x = 0; x < DrawRes; x++)
+            {
+                float u = (x + 0.5f) / DrawRes, v = (y + 0.5f) / DrawRes;
+                float lx = (u - 0.5f) * size - row.OffsetX, ly = (v - 0.5f) * size - row.OffsetY;
+                float rx = (lx * cos - ly * sin) / scale, ry = (lx * sin + ly * cos) / scale;
+                float su = rx / size + 0.5f, sv = ry / size + 0.5f;
+                if (row.FlipY) sv = 1 - sv;
+                if (row.FlipX) su = 1 - su;
+                if (su < 0 || su > 1 || sv < 0 || sv > 1) continue;
+                a[y * DrawRes + x] = img.Sample(su, sv);
+            }
+        return a;
+    }
+
+    /// <summary>Puts the grids into the draft's rows (in-memory masks under fresh names) and redraws.</summary>
+    private void PushDrawToRows()
+    {
+        if (_drawCells is null || _capDraft is null) return;
+        var old = _drawKeys.ToList();
+        _drawKeys.Clear();
+        _drawVersion++;
+        for (int i = 0; i < _drawCells.Length && i < _capDraft.Rows.Count; i++)
+        {
+            var a = _drawCells[i];
+            var row = _capDraft.Rows[i];
+            row.Rotation = 0; row.OffsetX = 0; row.OffsetY = 0; row.Scale = 1; row.FlipX = false; row.FlipY = false;
+            float min = a.Min(), max = a.Max();
+            if (min >= 0.999f) { row.Mode = EndCapRowMode.Keep; row.Stencil = ""; continue; }
+            if (max <= 0.001f) { row.Mode = EndCapRowMode.Hide; row.Stencil = ""; continue; }
+            string key = $"{DrawKeyPrefix}{_drawVersion}/cell{i + 1}";
+            Services.TileVisuals.PutStencil(key, new StencilImage(DrawRes, DrawRes, (float[])a.Clone()));
+            _drawKeys.Add(key);
+            row.Mode = EndCapRowMode.Stencil;
+            row.Stencil = key;
+        }
+        foreach (var k in old) Services.TileVisuals.DropStencil(k);
+        _drawDirty = false;
+        _drawSyncedAt = Environment.TickCount64;
+        PreviewChanged();
+    }
+
+    private WallJunction? FocusedEnd()
+    {
+        var ends = CapDraftEnds();
+        return ends.Count == 0 ? null : ends[Math.Clamp(_capFocus, 0, ends.Count - 1)];
+    }
+
+    /// <summary>Mouse on the map while drawing. Strokes paint every slice they cross.</summary>
+    private void CapDrawInput(InputState input)
+    {
+        if (_drawCells is null || FocusedEnd()?.Frame is not { } frame) return;
+        bool left = input.LeftHeld, right = input.RightHeld;
+        if ((left || right) && input.MouseInCanvas)
+        {
+            var p = input.MouseCanvas;
+            if (_lastStroke is null)
+            {
+                _drawUndo.Add(_drawCells.Select(c => (float[])c.Clone()).ToArray());
+                if (_drawUndo.Count > 40) _drawUndo.RemoveAt(0);
+            }
+            bool restore = _brushRestore ^ right;
+            var from = _lastStroke ?? p;
+            float dist = Vector2.Distance(from, p);
+            int steps = Math.Max(1, (int)MathF.Ceiling(dist / Math.Max(1f, _brushSize * 0.35f)));
+            for (int i = 1; i <= steps || (i == 1 && dist == 0); i++) Stamp(frame, Vector2.Lerp(from, p, i / (float)steps), restore);
+            _lastStroke = p;
+            _drawDirty = true;
+        }
+        else if (_lastStroke is not null) { _lastStroke = null; PushDrawToRows(); }
+        // While a stroke goes on, refresh the preview a few times a second.
+        if (_drawDirty && Environment.TickCount64 - _drawSyncedAt > 90) PushDrawToRows();
+    }
+
+    /// <summary>One brush dab: every mask pixel whose spot on screen is under the brush, in whichever slice it is.</summary>
+    private void Stamp(EndStencil frame, Vector2 c, bool restore)
+    {
+        var cells = _drawCells!;
+        float r = _brushSize, r2 = r * r, value = restore ? 1f : 0f;
+        // Only the slices near the brush (going from mask pixels to the screen leaves no gaps).
+        var (centreRow, _, _) = frame.Locate(c.X, c.Y);
+        int reach = (int)MathF.Ceiling(r / EndStencil.Size) + 1;
+        float w = frame.EndX - frame.InnerX;
+        for (int row = Math.Max(0, centreRow - reach); row <= Math.Min(cells.Length - 1, centreRow + reach); row++)
+        {
+            var a = cells[row];
+            for (int iy = 0; iy < DrawRes; iy++)
+                for (int ix = 0; ix < DrawRes; ix++)
+                {
+                    var p = frame.Forward(frame.InnerX + (ix + 0.5f) / DrawRes * w, (row + (iy + 0.5f) / DrawRes) * EndStencil.Size);
+                    float dx = p.X - c.X, dy = p.Y - c.Y;
+                    if (dx * dx + dy * dy <= r2) a[iy * DrawRes + ix] = value;
+                }
+        }
+    }
+
+    /// <summary>The drawing tools, shown in place of the cell-by-cell editor.</summary>
+    private void CapDrawPanel()
+    {
+        Ui.Section("Draw the end");
+        Ui.Hint("Draw straight on the end in the view (outlined cell by cell). Left mouse uses the brush, right mouse does the opposite. A stroke can run from one cell into the next. Space+drag pans, scroll zooms.");
+        ImGui.TextUnformatted("Brush");
+        ImGui.SameLine(120);
+        if (Ui.ToggleButton("Cut away", !_brushRestore, new Num.Vector2(0, 0), "Left mouse removes wall.")) _brushRestore = false;
+        ImGui.SameLine(0, 4);
+        if (Ui.ToggleButton("Paint back", _brushRestore, new Num.Vector2(0, 0), "Left mouse puts wall back.")) _brushRestore = true;
+        SliderRow("Size", 120, () => _brushSize, v => _brushSize = v, 1, 32, "%.0f px");
+        ImGui.BeginDisabled(_drawUndo.Count == 0);
+        if (ImGui.Button("Undo stroke") && _drawUndo.Count > 0) { _drawCells = _drawUndo[^1]; _drawUndo.RemoveAt(_drawUndo.Count - 1); PushDrawToRows(); }
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (ImGui.Button("Clear (keep every cell)") && _drawCells is not null)
+        {
+            _drawUndo.Add(_drawCells.Select(c => (float[])c.Clone()).ToArray());
+            foreach (var c in _drawCells) Array.Fill(c, 1f);
+            PushDrawToRows();
+        }
+        if (_drawCells is not null)
+        {
+            var tags = _drawCells.Select((c, i) => $"{i + 1}: {(c.Min() >= 0.999f ? "keep" : c.Max() <= 0.001f ? "hidden" : "drawn")}");
+            Ui.Colored(Ui.Muted, "Cells  " + string.Join("   ", tags));
+        }
+        ImGui.Spacing();
+        if (Ui.AccentButton("Done drawing")) { StopCapDrawing(); Status("Back to the cell editor. Your drawing is kept (shown as the cells' masks)."); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Back to the cell-by-cell editor. Draw again any time: it starts from what the cells show.");
+    }
+
+    /// <summary>The end's slices outlined (and numbered), plus the brush, over the preview.</summary>
+    private void DrawCapOverlay(SpriteBatch batch)
+    {
+        if (_capDraft is null || FocusedEnd() is not { Frame: { } frame } end) return;
+        var d = Services.Draw;
+        float px = 1f / CanvasScale();
+        int slices = Math.Max(1, _drawCells?.Length ?? Math.Min(end.Slices, Math.Max(1, _wall!.Depth)));
+        var col = CapDrawing ? new Color(255, 200, 80) : new Color(255, 255, 255, 120);
+        batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend);
+        for (int i = 0; i < slices; i++)
+        {
+            var a = frame.Forward(frame.InnerX, i * EndStencil.Size);
+            var b = frame.Forward(frame.EndX, i * EndStencil.Size);
+            var c = frame.Forward(frame.EndX, (i + 1) * EndStencil.Size);
+            var e = frame.Forward(frame.InnerX, (i + 1) * EndStencil.Size);
+            d.Line(batch, V(a), V(b), col, 1.5f * px);
+            d.Line(batch, V(b), V(c), col, 1.5f * px);
+            d.Line(batch, V(c), V(e), col, 1.5f * px);
+            d.Line(batch, V(e), V(a), col, 1.5f * px);
+            var mid = frame.Forward((frame.InnerX + frame.EndX) / 2, (i + 0.5f) * EndStencil.Size);
+            d.TextShadowed(batch, $"{i + 1}", V(mid) - new Vector2(4, 8) * px, col, 14 * px, bold: true);
+        }
+        if (CapDrawing && Services.Input.MouseInCanvas)
+        {
+            var m = Services.Input.MouseCanvas;
+            const int n = 28;
+            for (int i = 0; i < n; i++)
+            {
+                float t0 = i * MathF.Tau / n, t1 = (i + 1) * MathF.Tau / n;
+                d.Line(batch, m + new Vector2(MathF.Cos(t0), MathF.Sin(t0)) * _brushSize, m + new Vector2(MathF.Cos(t1), MathF.Sin(t1)) * _brushSize,
+                    _brushRestore ? new Color(120, 255, 140) : new Color(255, 110, 90), 1.2f * px);
+            }
+        }
+        batch.End();
+        static Vector2 V(System.Numerics.Vector2 p) => new(p.X, p.Y);
+    }
+
+    /// <summary>
+    /// Saving the draft: each drawn slice becomes its own PNG in
+    /// content/art/stencils/end caps/&lt;name&gt;/, and the rows point at those files.
+    /// </summary>
+    private void WriteDrawnMasks(EndCapVariant d)
+    {
+        if (!d.Rows.Any(r => r.Stencil.StartsWith(DrawKeyPrefix, StringComparison.Ordinal))) return;
+        string safe = string.Concat((string.IsNullOrWhiteSpace(d.Name) ? "drawn end" : d.Name.Trim()).Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == '/' ? '_' : c));
+        string folderKey = $"stencils/end caps/{safe}";
+        for (int n = 2; Directory.Exists(Path.Combine(Services.Paths.Art, folderKey)); n++) folderKey = $"stencils/end caps/{safe} {n}";
+        string dir = Path.Combine(Services.Paths.Art, folderKey);
+        Directory.CreateDirectory(dir);
+        for (int i = 0; i < d.Rows.Count; i++)
+        {
+            var row = d.Rows[i];
+            if (!row.Stencil.StartsWith(DrawKeyPrefix, StringComparison.Ordinal) || Services.TileVisuals.LoadStencil(row.Stencil) is not { } img) continue;
+            var px = new byte[img.Width * img.Height * 4];
+            for (int k = 0; k < img.Alpha.Length; k++)
+            {
+                px[k * 4] = px[k * 4 + 1] = px[k * 4 + 2] = 235;
+                px[k * 4 + 3] = (byte)Math.Clamp((int)MathF.Round(img.Alpha[k] * 255), 0, 255);
+            }
+            string file = $"cell {i + 1}.png";
+            Art.PngWriter.Write(Path.Combine(dir, file), img.Width, img.Height, px, alpha: true);
+            row.Stencil = $"{folderKey}/{file}";
+        }
+        foreach (var k in _drawKeys) Services.TileVisuals.DropStencil(k);
+        _drawKeys.Clear();
+    }
+}

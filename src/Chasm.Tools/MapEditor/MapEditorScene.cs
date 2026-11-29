@@ -120,6 +120,24 @@ public sealed partial class MapEditorScene : Scene
                     PreviewChanged();
                 }
                 if (_capDraft is not null && parts.FirstOrDefault(x => x.StartsWith("capend=")) is { } ce && int.TryParse(ce[7..], out int cei)) { _capFocus = cei; FocusCapEnd(); }
+                // capdraw[:capstroke][:capsave]: draw on the end (a scripted diagonal stroke through every cell), then save.
+                if (_capDraft is not null && parts.Contains("capdraw"))
+                {
+                    StartCapDrawing(_capDraft);
+                    _brushSize = 14;
+                    if (parts.Contains("capstroke") && FocusedEnd()?.Frame is { } fr)
+                    {
+                        int n = _drawCells!.Length;
+                        for (int i = 0; i <= 60; i++)
+                        {
+                            float tt = i / 60f;
+                            var pt = fr.Forward(fr.InnerX + (fr.EndX - fr.InnerX) * (0.15f + 0.85f * tt), tt * n * EndStencil.Size);
+                            for (float k = 0; k <= 1; k += 0.5f) Stamp(fr, new Vector2(pt.X + (fr.EndX - fr.InnerX) * k * 0.5f, pt.Y), restore: false);
+                        }
+                        PushDrawToRows();
+                    }
+                    if (parts.Contains("capsave")) { _capDraft.Name = "Test drawn"; EndCapDraft(keep: true); }
+                }
                 // nowarp / slant=<x> / recede=<k>: try a wall without its warp, or with slant and recede (in memory only).
                 if (parts.Contains("nowarp")) { _wall!.Warp = null; PreviewChanged(); }
                 if (parts.Contains("testshape")) { _previewOnTile = false; BuildPreview(); }

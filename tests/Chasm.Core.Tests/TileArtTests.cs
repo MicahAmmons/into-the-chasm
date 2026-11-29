@@ -683,4 +683,18 @@ public class RegionMaskTests
         Assert.Equal("archive_f1_1_0", TileLinks.Neighbour(defs, oldA, Edge.East)!.Id);
         Assert.DoesNotContain(newA.Validate(defs), p => p.Contains("already sits"));   // same X/Y as an archived tile is fine
     }
+
+    [Fact]
+    public void Wall_end_frame_maps_screen_points_to_slices_and_back()
+    {
+        foreach (var (inner, end, up, lean) in new[] { (100f, 164f, false, 0f), (164f, 100f, false, 0.3f), (100f, 164f, true, -0.2f) })
+        {
+            var f = new EndStencil(inner, end, 300, 0.5f, 0, up, false, "", Lean: lean);
+            var p = f.Forward(inner + 0.25f * (end - inner), 2.5f * EndStencil.Size);
+            var (row, u, v) = f.Locate(p.X, p.Y);
+            Assert.Equal(2, row);
+            Assert.Equal(0.25f, u, 3);   // u runs from the inner side to the end, so left-hand ends mirror
+            Assert.Equal(0.5f, v, 3);
+        }
+    }
 }

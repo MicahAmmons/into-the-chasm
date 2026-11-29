@@ -1110,6 +1110,7 @@ public sealed partial class MapEditorScene
     private bool UpdateWallPreviewInput(InputState input)
     {
         if (!InBuilderPreview) return false;
+        if (_capDraft is not null && CapDrawing) CapDrawInput(input);
         if (input.KeyPressed(Microsoft.Xna.Framework.Input.Keys.H) && !input.KeyboardCapturedByUi) _previewHelpers = !_previewHelpers;
         return true;
     }
@@ -1122,6 +1123,7 @@ public sealed partial class MapEditorScene
         TileRenderer.QueueLayers(_queue, s, t, _previewFloor, includeProps: false);
         _queue.Flush(batch);
         var d = s.Draw;
+        if (_capDraft is not null) DrawCapOverlay(batch);
         if (!_previewHelpers) return;
         batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend);
         if (_previewHelpers)
