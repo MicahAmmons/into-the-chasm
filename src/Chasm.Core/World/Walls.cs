@@ -147,7 +147,7 @@ public sealed class WallDef : Def
     public MaterialWarp? Warp { get; set; }
     [Range(-1.5f, 1.5f), Tooltip("Leans every vertical line of the picture by the same amount (sideways per down), pivoting on the lip. Negative leans the other way. Right faces mirror it.")]
     public float Slant { get; set; }
-    [Range(0, 4), Tooltip("Depth: the picture's bands get shorter the further they are from the walkway edge, as if the wall falls away from you. 0 = off.")]
+    [Range(0, 4), Tooltip("Recede: the picture's bands get shorter the further they are from the walkway edge, as if the wall falls away from you. 0 = off.")]
     public float Recede { get; set; }
     [Range(1, 10)] public int Depth { get; set; } = 4;
     [Range(1, 24)] public int MaxRun { get; set; } = 12;

@@ -12,7 +12,7 @@ namespace Chasm.Tools.MapEditor;
 /// before they go into the main editor. The tile and floor are never saved (no recovery copies
 /// either); walls you build here save to the library as usual with "Save wall".
 ///
-/// Lab-only controls (so far: Slant and Depth on the Picture step) are behind <see cref="_lab"/>.
+/// Lab-only controls (so far: Slant and Recede on the Picture step) are behind <see cref="_lab"/>.
 /// Moving one into the main editor = taking away its <c>if (_lab)</c>. The drawing code is shared,
 /// so a wall made here looks the same everywhere.
 /// </summary>
@@ -56,19 +56,19 @@ public sealed partial class MapEditorScene
         Status("Wall Lab: a test tile (never saved). Build or edit a wall; walls save to the library with 'Save wall'.");
     }
 
-    /// <summary>Lab-only: lean and depth for the whole picture (Picture step).</summary>
-    private bool LabDepthControls(WallDef w, float label)
+    /// <summary>Lab-only: slant and recede for the whole picture (Picture step).</summary>
+    private bool LabSlantControls(WallDef w, float label)
     {
-        Ui.Section("Slant & depth (Wall Lab)");
-        Ui.Hint("Slant leans every vertical line by the same amount, pivoting on the lip, so the whole face runs off on a diagonal (right faces mirror it). Depth makes the bands shorter the further they are from the walkway edge, as if the wall falls away from you. The width never pinches.");
+        Ui.Section("Slant & recede (Wall Lab)");
+        Ui.Hint("Slant leans every vertical line by the same amount, pivoting on the lip, so the whole face runs off on a diagonal (right faces mirror it). Recede makes the bands shorter the further they are from the walkway edge, as if the wall falls away from you. The width never pinches.");
         bool changed = SliderRow("Slant", label, () => w.Slant, v => w.Slant = v, -1.5f, 1.5f, w.Slant >= 0 ? "%.2f  (down-right)" : "%.2f  (down-left)");
-        changed |= SliderRow("Depth", label, () => w.Recede, v => w.Recede = v, 0f, 4f, w.Recede <= 0 ? "off" : "%.2f");
+        changed |= SliderRow("Recede", label, () => w.Recede, v => w.Recede = v, 0f, 4f, w.Recede <= 0 ? "off" : "%.2f");
         if (w.Recede > 0)
         {
             float ratio = (1 + w.Recede) * (1 + w.Recede);
             Ui.Colored(Ui.Muted, $"Bands nearest the edge are {ratio:0.#}x as tall as the farthest.");
         }
-        if (ImGui.Button("Reset slant & depth")) { w.Slant = 0; w.Recede = 0; changed = true; }
+        if (ImGui.Button("Reset slant & recede")) { w.Slant = 0; w.Recede = 0; changed = true; }
         return changed;
     }
 }

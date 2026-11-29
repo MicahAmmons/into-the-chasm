@@ -14,7 +14,7 @@ Tools can jump straight to a tool: `--mode map|walllab|world|combat|content [--a
 
 **Wall Lab** (`--mode walllab`, or Tools > Wall Lab): the Map Editor on a throwaway copy of the demo tile, for trying
 wall-builder ideas before they go into the main editor. The tile and floor are never saved; walls save to the library
-as usual. Lab-only controls live in `MapEditorScene.WallLab.cs` (currently **Slant** and **Depth** on the wall
+as usual. Lab-only controls live in `MapEditorScene.WallLab.cs` (currently **Slant** and **Recede** on the wall
 builder's Picture step).
 
 ## Projects

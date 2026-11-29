@@ -772,7 +772,7 @@ public sealed partial class MapEditorScene
             if (tc) { _wallTaper = t; w.Warp = MaterialWarp.Taper(t.taper, t.squash, texObj.Width * w.Scale, texObj.Height * w.Scale); changed = true; }
             if (ImGui.Button("Reset warp")) { w.Warp = new MaterialWarp(); _wallTaper = (0, 0); changed = true; }
         }
-        if (_lab) changed |= LabDepthControls(w, label);
+        if (_lab) changed |= LabSlantControls(w, label);
         return changed;
     }
 
