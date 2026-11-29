@@ -135,14 +135,15 @@ public sealed partial class MapEditorScene
 
     // ------------------------------------------------------------------ swapping variants on this tile
 
-    private bool _swapMode, _swapCorners = true, _swapBottoms = true;
+    private bool _swapMode, _swapCorners = true, _swapBottoms; // bottom edges off by default: corners & ends are what you usually swap
 
     private List<WallJunction> TileJunctions()
     {
         var list = new List<WallJunction>();
         if (_tile is null || _floor is null) return list;
         Services.TileVisuals.WallsFor(_tile, _floor, list);
-        return list.Where(j => j.Up == _wallsUp && j.Count > 1 && (j.Part == WallPart.BottomEdge ? _swapBottoms : _swapCorners)).ToList();
+        // Every corner and end, even ones with only one version (shown dimmed), so each spot can be found.
+        return list.Where(j => j.Up == _wallsUp && (j.Part == WallPart.BottomEdge ? _swapBottoms && j.Count > 1 : _swapCorners)).ToList();
     }
 
     /// <summary>Click a marker: next variant. Right-click: back to the first.</summary>
@@ -157,14 +158,31 @@ public sealed partial class MapEditorScene
         var t = _tile!;
         string side = hit.Up ? "up" : "down";
         t.WallVariants.RemoveAll(v => v.Side == side && v.Part == hit.Part && v.Cell.Equals(hit.Cell));
-        int next = input.LeftClicked ? (hit.Index + 1) % hit.Count : 0;
+        int next = 0;
+        if (input.LeftClicked)
+        {
+            // Wall ends: straight first, then ends drawn as deep as this spot, then the rest.
+            var order = hit.Part == WallPart.EndCap ? EndOrder(hit.Wall, hit.Slices) : Enumerable.Range(0, hit.Count).ToList();
+            int at = order.IndexOf(Math.Clamp(hit.Index, 0, hit.Count - 1));
+            next = order[(at + 1) % order.Count];
+        }
         if (next != 0) t.WallVariants.Add(new TileWallVariant { Side = side, Part = hit.Part, Cell = hit.Cell, Index = next });
         Edited();
         string partName = hit.Part switch { WallPart.OuterCorner => "Outer corner", WallPart.InnerCorner => "Inner corner", WallPart.EndCap => "Wall end", _ => "Bottom edge" };
         var entry = WallList.FirstOrDefault(e => e.Wall == hit.Wall.Id);
         string varName = (hit with { Index = next }).VariantName(entry?.EffectiveFade(_floor, hit.Up));
-        Status($"{partName}: variant {next + 1} of {hit.Count} ({varName}).");
+        string depthNote = hit.Part == WallPart.EndCap ? $", {hit.Slices} cell{(hit.Slices == 1 ? "" : "s")} deep here" : "";
+        Status(hit.Count <= 1 ? $"{partName}: only one version so far{depthNote}." : $"{partName}: variant {next + 1} of {hit.Count} ({varName}{depthNote}).");
         return true;
+    }
+
+    /// <summary>The order a wall-end spot cycles through: the straight cut, then ends drawn <paramref name="depth"/> cells deep, then the rest.</summary>
+    private List<int> EndOrder(WallDef wall, int depth)
+    {
+        int Depth(EndCapVariant v) => v.RowsFrom(id => Services.Defs.TryGet<EndCapComboDef>(id, out var c) ? c : null).Count;
+        var rest = Enumerable.Range(1, Math.Max(0, wall.EndCapVariants.Count - 1))
+            .OrderBy(i => Depth(wall.EndCapVariants[i]) == depth ? 0 : 1).ThenBy(i => i);
+        return new[] { 0 }.Concat(rest).ToList();
     }
 
     private void DrawSwapMarkers(SpriteBatch b)
@@ -175,10 +193,12 @@ public sealed partial class MapEditorScene
         foreach (var j in TileJunctions())
         {
             var p = new Vector2(j.Point.X, j.Point.Y);
-            var col = j.Index == 0 ? new Color(120, 200, 255) : new Color(255, 190, 70);
-            d.DiamondFill(b, p, 34 * px, 34 * px, Color.Black * 0.55f);
+            var col = j.Count <= 1 ? new Color(170, 170, 180) * 0.75f : j.Index == 0 ? new Color(120, 200, 255) : new Color(255, 190, 70);
+            d.DiamondFill(b, p, 34 * px, 34 * px, Color.Black * (j.Count <= 1 ? 0.35f : 0.55f));
             d.DiamondOutline(b, p, 38 * px, 38 * px, col, 2 * px);
-            d.TextCentered(b, $"{j.Index + 1}/{j.Count}", p, col, 15 * px, bold: true);
+            d.TextCentered(b, $"{Math.Min(j.Index, j.Count - 1) + 1}/{j.Count}", p, col, 15 * px, bold: true);
+            // Wall ends: how many cells of it show here (a step hides the rest behind the face in front).
+            if (j.Part == WallPart.EndCap) d.TextCentered(b, $"{j.Slices} deep", p + new Vector2(0, 26 * px), col, 12 * px);
         }
     }
 

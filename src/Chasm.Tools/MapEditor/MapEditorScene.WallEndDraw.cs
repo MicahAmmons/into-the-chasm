@@ -40,7 +40,8 @@ public sealed partial class MapEditorScene
     /// <summary>Starts drawing on the draft: the grids start from what its cells show now.</summary>
     private void StartCapDrawing(EndCapVariant d)
     {
-        int depth = Math.Max(1, _wall!.Depth);
+        // As many cells as the end being drawn on shows (a redraw keeps the end's own count).
+        int depth = d.Rows.Count > 0 ? d.Rows.Count : Math.Max(1, FocusedEnd() is { Slices: > 0 } fe ? fe.Slices : _wall!.Depth);
         while (d.Rows.Count < depth) d.Rows.Add(new EndCapRow());
         _drawCells = d.Rows.Take(depth).Select(SampleRowGrid).ToArray();
         _drawUndo.Clear();
@@ -201,7 +202,10 @@ public sealed partial class MapEditorScene
             _drawUndo.Add(_drawCells.Select(c => (float[])c.Clone()).ToArray());
             foreach (var c in _drawCells) Array.Fill(c, 1f);
             PushDrawToRows();
+            if (_capDraftBefore is null) FocusCapEnd(); // a cleared new end takes this end's depth again
         }
+        if (_drawCells is not null && FocusedEnd() is { Slices: > 0 } here && here.Slices != _drawCells.Length)
+            Ui.ColoredWrapped(Ui.Warn, $"This drawing is {_drawCells.Length} cell{(_drawCells.Length == 1 ? "" : "s")} deep; the end you're looking at shows {here.Slices}. Clear it to start again at this end's depth.");
         if (_drawCells is not null)
         {
             var tags = _drawCells.Select((c, i) => $"{i + 1}: {(c.Min() >= 0.999f ? "keep" : c.Max() <= 0.001f ? "hidden" : "drawn")}");

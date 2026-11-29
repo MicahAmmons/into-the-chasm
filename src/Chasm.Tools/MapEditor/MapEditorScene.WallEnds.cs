@@ -89,9 +89,9 @@ public sealed partial class MapEditorScene
     }
 
     /// <summary>A new drawn end's prefab name: floor number _ cell depth (e.g. 1_5), then 1_5_2, 1_5_3...</summary>
-    private string NextEndName(WallDef w)
+    private string NextEndName(WallDef w, int? depth = null)
     {
-        string root = $"{(_floor is null ? "sketch" : _floor.Number.ToString())}_{Math.Max(1, w.Depth)}";
+        string root = $"{(_floor is null ? "sketch" : _floor.Number.ToString())}_{Math.Max(1, depth ?? w.Depth)}";
         bool Taken(string n) =>
             Services.Defs.All<EndCapComboDef>().Any(c => c.Id == n || c.DisplayName == n) || w.EndCapVariants.Any(v => v.Name == n)
             || Directory.Exists(Path.Combine(Services.Paths.Art, "stencils", "end caps", n));
@@ -128,7 +128,7 @@ public sealed partial class MapEditorScene
         if (w.EndCapVariants.Count == 0 || !w.EndCapVariants[0].IsStraight) w.EndCapVariants.Insert(0, EndCapVariant.Straight());
         if (existing is null)
         {
-            _capDraft = new EndCapVariant { Name = NextEndName(w), Style = EndCapStyle.Stencil };
+            _capDraft = new EndCapVariant { Name = "", Style = EndCapStyle.Stencil };
             w.EndCapVariants.Add(_capDraft);
             _capDraftBefore = null;
         }
@@ -149,6 +149,8 @@ public sealed partial class MapEditorScene
         _capFromLeft = false;      // right-hand ends first; if the tile only has left-hand ones, it switches
         _capSideChosen = false;
         BuildPreview();
+        // A new end is as deep as the end it's drawn on (a step may show only one cell), and named for it.
+        if (existing is null) _capDraft.Name = NextEndName(w, FocusedEnd()?.Slices);
         if (FocusedEnd()?.Frame is not null) StartCapDrawing(_capDraft);
     }
 
@@ -225,10 +227,10 @@ public sealed partial class MapEditorScene
     /// <summary>Which of the tile's ends the from-scratch view is zoomed to.</summary>
     private int _capFocus;
 
-    /// <summary>The ends of this wall in the preview: ones on the side you're working from first, then left to right.</summary>
+    /// <summary>The ends of this wall in the preview: ones on the side you're working from first, deepest first, then left to right.</summary>
     private List<WallJunction> CapDraftEnds() => _previewJunctions
         .Where(j => j.Part == WallPart.EndCap && j.Wall == _wall)
-        .OrderByDescending(j => j.EndOnRight != _capFromLeft).ThenBy(j => j.Point.X).ToList();
+        .OrderByDescending(j => j.EndOnRight != _capFromLeft).ThenByDescending(j => j.Slices).ThenBy(j => j.Point.X).ToList();
 
     private void FocusCapEnd()
     {
@@ -237,6 +239,15 @@ public sealed partial class MapEditorScene
         _capFocus = ((_capFocus % ends.Count) + ends.Count) % ends.Count;
         var end = ends[_capFocus];
         int depth = Math.Max(1, _wall!.Depth);
+        // A new end with nothing drawn yet takes the depth (and name) of the end you're looking at.
+        if (_capDraft is { } d && _capDraftBefore is null && _drawCells is { } cells && end.Slices > 0 && cells.Length != end.Slices && cells.All(c => c.Min() >= 0.999f))
+        {
+            StopCapDrawing();
+            d.Rows.Clear();
+            d.Name = "";
+            d.Name = NextEndName(_wall, end.Slices);
+            StartCapDrawing(d);
+        }
         // The whole column, top to bottom, with a little of the wall beside it.
         float toWall = end.EndOnRight ? -40 : 40;
         FocusOn(new Vector2(end.Point.X + toWall, end.Point.Y + (end.Up ? -1 : 1) * (depth - 1) * IsoGrid.HalfH), Math.Min(2.4f, 18f / depth));

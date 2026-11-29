@@ -138,7 +138,7 @@ public class TileArtTests
         Assert.False(PrefabPlacement.FadeFor(region, prefab, floor)!.Value.Lower);
     }
 
-    private static TileDef WalkableTile(params CellCoord[] walk)
+    internal static TileDef WalkableTile(params CellCoord[] walk)
     {
         var t = new TileDef { Id = "auto" };
         foreach (var c in IsoGrid.AllCells) t.SetWalkable(c, false);
@@ -160,7 +160,7 @@ public class TileArtTests
     private static float At(float[] m, float canvasX, float canvasY) =>
         m[(int)(canvasY / 2) * RegionMask.Width + (int)(canvasX / 2)];
 
-    private static (FloorDef floor, Func<string, WallDef?> walls, WallDef grey, WallDef red) WallFloor()
+    internal static (FloorDef floor, Func<string, WallDef?> walls, WallDef grey, WallDef red) WallFloor()
     {
         var grey = new WallDef { Id = "grey", Texture = "g.png", Depth = 2, MaxRun = 10 };
         var red = new WallDef { Id = "red", Texture = "r.png", Depth = 2, MaxRun = 10 };
@@ -388,10 +388,10 @@ public class TileArtTests
     [Fact]
     public void Face_ends_get_soft_caps_and_rims_follow_the_edge()
     {
-        // Steps don't get caps (the faces carry on); a 'no wall' cell does.
+        // Where the walkway steps, the face stops there: that's a wall end too, with the wall's default end.
         var steps = WalkableTile(new CellCoord(5, 3), new CellCoord(6, 3), new CellCoord(6, 4), new CellCoord(7, 4));
         var (floor, walls, grey, _) = WallFloor();
-        Assert.DoesNotContain(AutoWalls.Build(steps, floor, false, walls), p => p.Clips.Any(c => c.Blend == grey.EndCapVariants[0].Softness));
+        Assert.Contains(AutoWalls.Build(steps, floor, false, walls), p => p.Clips.Any(c => c.Blend == grey.EndCapVariants[0].Softness));
         var line = WalkableTile(Enumerable.Range(4, 6).Select(q => new CellCoord(q, 3)).ToArray());
         line.WallPaint.Add(new TileWallPaint { Side = "down", Wall = TileWallPaint.NoWall, Cells = { new(7, 4) } });
         grey.Rim = true;
@@ -696,5 +696,23 @@ public class RegionMaskTests
             Assert.Equal(0.25f, u, 3);   // u runs from the inner side to the end, so left-hand ends mirror
             Assert.Equal(0.5f, v, 3);
         }
+    }
+
+    [Fact]
+    public void Wall_ends_where_the_walkway_steps_count_with_their_visible_depth()
+    {
+        // Two runs of walkway, the lower one a step down-right of the upper: 14,-2 then 15,-1.
+        var t = TileArtTests.WalkableTile(new CellCoord(12, -2), new CellCoord(13, -2), new CellCoord(14, -2),
+                             new CellCoord(15, -1), new CellCoord(16, -1), new CellCoord(17, -1));
+        var (floor, walls, grey, _) = TileArtTests.WallFloor();
+        var junctions = new List<WallJunction>();
+        AutoWalls.Build(t, floor, up: false, walls, junctions);
+        var ends = junctions.Where(j => j.Part == WallPart.EndCap).ToList();
+        // 14,-2's left face stops at the step; the face hanging from 15,-1 hides all but its top cell.
+        var step = Assert.Single(ends, j => j.Cell.Equals(new CellCoord(14, -1)));
+        Assert.Equal(1, step.Slices);
+        // Where the upper run starts, nothing is in front: the full depth shows.
+        Assert.Contains(ends, j => j.Cell.Equals(new CellCoord(12, -1)) && j.Slices == grey.Depth);
+        Assert.All(ends, j => Assert.NotNull(j.Frame));
     }
 }

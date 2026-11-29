@@ -552,11 +552,13 @@ public static class AutoWalls
                 var sorted = line.OrderBy(pos).ToList();
                 var run = new List<CellCoord>();
                 (WallDef wall, FloorWall entry)? runWall = null;
-                // End caps only where a wall really stops: next to cells painted 'no wall'.
-                bool startCap = false;
-                void Flush(bool endCap)
+                // Where a run stops: next to a cell painted 'no wall' (a cap), or because the walkway
+                // does (a step or a turn: 'natural'). Both are wall ends. A run split only because the
+                // wall changes or the piece is long enough is not.
+                bool startCap = false, startNatural = true;
+                void Flush(bool endCap, bool endNatural)
                 {
-                    if (run.Count > 0 && runWall is { } rw) MakeFace(rw.wall, rw.entry, run.ToList(), isLeft, startCap, endCap);
+                    if (run.Count > 0 && runWall is { } rw) MakeFace(rw.wall, rw.entry, run.ToList(), isLeft, startCap, endCap, startNatural, endNatural);
                     run.Clear();
                     startCap = false;
                 }
@@ -565,19 +567,19 @@ public static class AutoWalls
                 {
                     var choice = WallFor(isLeft ? LeftN(w) : RightN(w));
                     bool adjacent = prev is { } p && pos(w) == pos(p) + 1;
-                    if (!adjacent) { Flush(false); startCap = false; }
-                    if (choice is null) { Flush(true); startCap = true; prev = w; continue; }
-                    if (run.Count > 0 && (choice.Value.wall != runWall?.wall || run.Count >= runWall!.Value.wall.MaxRun)) Flush(false);
+                    if (!adjacent) { Flush(false, true); startCap = false; startNatural = true; }
+                    if (choice is null) { Flush(true, true); startCap = true; startNatural = true; prev = w; continue; }
+                    if (run.Count > 0 && (choice.Value.wall != runWall?.wall || run.Count >= runWall!.Value.wall.MaxRun)) { Flush(false, false); startNatural = false; }
                     if (run.Count == 0) runWall = choice;
                     run.Add(w);
                     prev = w;
                 }
-                Flush(false);
+                Flush(false, true);
             }
         }
         return lefts.Concat(bevels).Concat(rights).Concat(overlays).Concat(rims).ToList();
 
-        void MakeFace(WallDef wall, FloorWall entry, List<CellCoord> run, bool isLeft, bool capStart, bool capEnd)
+        void MakeFace(WallDef wall, FloorWall entry, List<CellCoord> run, bool isLeft, bool capStart, bool capEnd, bool naturalStart, bool naturalEnd)
         {
             bool customRight = !isLeft && !string.IsNullOrEmpty(wall.RightTexture);
             bool mirror = !isLeft && !customRight;
@@ -665,13 +667,21 @@ public static class AutoWalls
                 }
             }
 
-            // End caps where the wall stops (next to 'no wall' cells).
+            // Wall ends: where the wall stops next to 'no wall' cells, or where the walkway steps or
+            // turns (not corners, which have their own pieces, and not at the tile's edge, where the
+            // next tile carries on: a plain cut there).
             foreach (var (w, isStart) in new[] { (run[0], true), (run[^1], false) })
             {
-                if (!(isStart ? capStart : capEnd)) continue;
-                if (outer.Contains(w) || (isLeft ? notchLeft : notchRight).ContainsKey(w)) continue;
+                bool capped = isStart ? capStart : capEnd;
+                if (!capped && !(isStart ? naturalStart : naturalEnd)) continue;
+                // A corner that's really built here has its own pieces. (Open on both sides but with
+                // walkway right under the point - a step - there's no corner: it's an end.)
+                if (outer.Contains(w) && Column(Down(w), wall.Depth).Count > 0) continue;
+                if ((isLeft ? notchLeft : notchRight).TryGetValue(w, out var nv) && Column(nv, wall.Depth).Count > 0) continue;
+                if (!capped && AtTileEdge(w, isLeft, isStart)) continue;
                 var col = Column(isLeft ? LeftN(w) : RightN(w), wall.Depth);
                 if (col.Count == 0) continue;
+                int visible = VisibleDepth(col);
                 var cap = wall.Cap(VariantAt(WallPart.EndCap, col[0]));
                 // Where the wall stops: the end of this cell's edge that touches the gap. Along a
                 // line, later cells sit further right, except for down-right faces.
@@ -685,7 +695,7 @@ public static class AutoWalls
                 float edgeY = mid.Y + slope * (inner - mid.X);
                 var frame = new EndStencil(inner, cx, edgeY, slope, 0, up, false, "", Lean: piece.ScreenLean);
                 junctions?.Add(new WallJunction(WallPart.EndCap, col[0], IsoGrid.CellCenter(col[0]), wall, VariantAt(WallPart.EndCap, col[0]), up, wall.EndCapVariants.Count, endOnRight)
-                    { Frame = frame, Slices = col.Count });
+                    { Frame = frame, Slices = visible });
                 if (cap.Style == EndCapStyle.Soft)
                     piece.Clips.Add(new ClipZone(null, cx, KeepLeft: endOnRight, Ramp: true, cap.Softness, piece.ScreenLeanDegrees, piece.EdgeYAt(cx)));
                 else if (cap.Style == EndCapStyle.Stencil)
@@ -792,6 +802,30 @@ public static class AutoWalls
                 made.Add(hl);
             }
             return made;
+        }
+
+        // The cells of an end's column you can actually see: it's hidden from the first cell where
+        // another face (in front, lower on screen) starts. E.g. a step: one cell.
+        int VisibleDepth(List<CellCoord> col)
+        {
+            for (int i = 1; i < col.Count; i++)
+            {
+                var c = col[i];
+                bool faceTop = up
+                    ? Walk(new CellCoord(c.Q + 1, c.R)) || Walk(new CellCoord(c.Q, c.R + 1))
+                    : Walk(new CellCoord(c.Q, c.R - 1)) || Walk(new CellCoord(c.Q - 1, c.R));
+                if (faceTop) return i;
+            }
+            return col.Count;
+        }
+
+        // The run's end touches the tile's edge: the cell beyond it along the line (or its column) is off the tile.
+        bool AtTileEdge(CellCoord w, bool isLeft, bool isStart)
+        {
+            var step = (isLeft ^ up) ? new CellCoord(1, 0) : new CellCoord(0, 1);
+            int dir = (up && isLeft ? -1 : 1) * (isStart ? -1 : 1);
+            var next = new CellCoord(w.Q + dir * step.Q, w.R + dir * step.R);
+            return !IsoGrid.InTile(next) || !IsoGrid.InTile(isLeft ? LeftN(next) : RightN(next));
         }
 
         // A corner's own lean (degrees) plus the wall's slant: corner lines lean with the picture.
