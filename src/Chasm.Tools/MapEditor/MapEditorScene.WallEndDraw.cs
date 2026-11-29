@@ -189,9 +189,6 @@ public sealed partial class MapEditorScene
             var tags = _drawCells.Select((c, i) => $"{i + 1}: {(c.Min() >= 0.999f ? "keep" : c.Max() <= 0.001f ? "hidden" : "drawn")}");
             Ui.Colored(Ui.Muted, "Cells  " + string.Join("   ", tags));
         }
-        ImGui.Spacing();
-        if (Ui.AccentButton("Done drawing")) { StopCapDrawing(); Status("Back to the cell editor. Your drawing is kept (shown as the cells' masks)."); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Back to the cell-by-cell editor. Draw again any time: it starts from what the cells show.");
     }
 
     /// <summary>The end's slices outlined (and numbered), plus the brush, over the preview.</summary>
@@ -232,17 +229,31 @@ public sealed partial class MapEditorScene
     }
 
     /// <summary>
-    /// Saving the draft: each drawn slice becomes its own PNG in
-    /// content/art/stencils/end caps/&lt;name&gt;/, and the rows point at those files.
+    /// Saving: each drawn slice becomes its own PNG in content/art/stencils/end caps/&lt;name&gt;/
+    /// ("cell 1.png"...), and the rows point at those files. <paramref name="overwrite"/>: redrawing
+    /// a saved prefab, whose folder is rewritten in place (so every wall using it updates).
     /// </summary>
-    private void WriteDrawnMasks(EndCapVariant d)
+    private void WriteDrawnMasks(EndCapVariant d, string? overwrite = null)
     {
-        if (!d.Rows.Any(r => r.Stencil.StartsWith(DrawKeyPrefix, StringComparison.Ordinal))) return;
-        string safe = string.Concat((string.IsNullOrWhiteSpace(d.Name) ? "drawn end" : d.Name.Trim()).Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == '/' ? '_' : c));
-        string folderKey = $"stencils/end caps/{safe}";
-        for (int n = 2; Directory.Exists(Path.Combine(Services.Paths.Art, folderKey)); n++) folderKey = $"stencils/end caps/{safe} {n}";
+        string Safe(string n) => string.Concat(n.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == '/' ? '_' : c));
+        string folderKey;
+        if (overwrite is not null) folderKey = $"stencils/end caps/{Safe(overwrite)}";
+        else
+        {
+            string safe = Safe(string.IsNullOrWhiteSpace(d.Name) ? "drawn end" : d.Name);
+            folderKey = $"stencils/end caps/{safe}";
+            for (int n = 2; Directory.Exists(Path.Combine(Services.Paths.Art, folderKey)); n++) folderKey = $"stencils/end caps/{safe} {n}";
+        }
         string dir = Path.Combine(Services.Paths.Art, folderKey);
         Directory.CreateDirectory(dir);
+        // A redraw: cells that are now plain keep / hide lose their old picture.
+        if (overwrite is not null)
+            for (int i = 0; i < Math.Max(d.Rows.Count, 16); i++)
+                if (i >= d.Rows.Count || !d.Rows[i].Stencil.StartsWith(DrawKeyPrefix, StringComparison.Ordinal))
+                {
+                    string stale = Path.Combine(dir, $"cell {i + 1}.png");
+                    if (File.Exists(stale) && !(i < d.Rows.Count && d.Rows[i].Stencil == $"{folderKey}/cell {i + 1}.png")) File.Delete(stale);
+                }
         for (int i = 0; i < d.Rows.Count; i++)
         {
             var row = d.Rows[i];

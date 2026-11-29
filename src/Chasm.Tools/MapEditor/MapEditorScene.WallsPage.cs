@@ -454,7 +454,7 @@ public sealed partial class MapEditorScene
         (WallStep.RightFace, "Right faces", "Walls facing down-right: usually the left face mirrored and darker."),
         (WallStep.OuterCorners, "Outer corners", "Where a wall turns outward to a point. Bevel or seam, lean, highlight. Add variants to swap on tiles."),
         (WallStep.InnerCorners, "Inner corners", "Notches where a wall turns inward: seam lean and shadow. Variants allowed."),
-        (WallStep.EndCaps, "Wall ends", "Where a wall stops next to a 'no wall' cell. End 1 is a plain straight edge; add variations to shape ends cell by cell."),
+        (WallStep.EndCaps, "Wall ends", "Where a wall stops next to a 'no wall' cell: draw the end with the mouse (saved as a prefab other floors can reuse), or skip and keep a straight cut."),
         (WallStep.Steps, "Steps", "Staircase edges: check the faces carry on cleanly from step to step."),
         (WallStep.Rim, "Rim", "Optional strip of the picture's top laid over the walkway edge."),
         (WallStep.DepthFade, "Depth & fade", "How deep faces reach and how long a piece is; the fade comes from each floor."),
@@ -651,7 +651,7 @@ public sealed partial class MapEditorScene
         if (ImGui.Checkbox($"Show {floorName}'s fade & bottom edge", ref _showFloorFade)) BuildPreview();
         if (ImGui.Checkbox("Preview on this tile", ref _previewOnTile)) BuildPreview();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("On: the wall as it would look on the tile you're editing (nothing real changes until you save).\nOff: a fixed test shape with every situation in it (corners, a notch, a step, a gap).");
-        if (_previewOnTile && _wallStep is WallStep.OuterCorners or WallStep.InnerCorners or WallStep.EndCaps
+        if (_previewOnTile && _wallStep is WallStep.OuterCorners or WallStep.InnerCorners
             && !_previewJunctions.Any(j => j.Wall == _wall && j.Part == (_wallStep == WallStep.OuterCorners ? WallPart.OuterCorner : _wallStep == WallStep.InnerCorners ? WallPart.InnerCorner : WallPart.EndCap)))
             Ui.Colored(Ui.Warn, "This tile has none of these: untick 'Preview on this tile' to see the test shape.");
         if (ImGui.IsItemHovered())
@@ -719,7 +719,6 @@ public sealed partial class MapEditorScene
         _wallStep = step;
         if (rebuild) BuildPreview();
         _variantTab = 0;
-        _rowTab = 0;
         PreviewChanged();
     }
 
@@ -886,135 +885,8 @@ public sealed partial class MapEditorScene
         return changed;
     }
 
-    private int _rowTab;
-    private string _newComboName = "";
-    private bool _openSaveCombo;
-    private EndCapVariant? _comboTarget;
-
-    private bool EndCapFields(EndCapVariant v)
-    {
-        const float label = 120;
-        bool changed = NameRow(v.Name, n => v.Name = n);
-        ImGui.TextUnformatted("Style"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
-        string[] caps = { "Straight (hard cut)", "Soft (fades out)", "Masks, cell by cell" };
-        int cap = (int)v.Style;
-        if (ImGui.Combo("##ecstyle", ref cap, caps, caps.Length)) { v.Style = (EndCapStyle)cap; changed = true; }
-        if (v.Style == EndCapStyle.Soft) changed |= SliderRow("Softness", label, () => v.Softness, x => v.Softness = x, 4, 128, "%.0f px");
-        if (v.Style != EndCapStyle.Stencil) return changed;
-
-        // Combo: a saved, reusable column of rows (linked) - or this variant's own rows.
-        var combos = Services.Defs.All<EndCapComboDef>().OrderBy(c => c.DisplayName).ToList();
-        var linked = string.IsNullOrEmpty(v.Combo) ? null : combos.FirstOrDefault(c => c.Id == v.Combo);
-        ImGui.TextUnformatted("Combo"); ImGui.SameLine(label); ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 120);
-        if (ImGui.BeginCombo("##combo", linked?.DisplayName ?? "(this wall's own rows)"))
-        {
-            if (ImGui.Selectable("(this wall's own rows)", linked is null)) { v.Combo = ""; changed = true; }
-            foreach (var c in combos)
-                if (ImGui.Selectable($"{c.DisplayName}  ({c.Rows.Count} rows)##{c.Id}", c == linked)) { v.Combo = c.Id; changed = true; }
-            ImGui.EndCombo();
-        }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Use a saved combo (stays linked: improving it improves every wall using it).");
-        ImGui.SameLine(0, 4);
-        if (linked is null)
-        {
-            if (ImGui.Button("Save as combo", new Num.Vector2(116, 0))) { _comboTarget = v; _newComboName = v.Name; _openSaveCombo = true; }
-        }
-        else if (ImGui.Button("Unlink", new Num.Vector2(116, 0)))
-        {
-            v.Rows = linked.Rows.Select(ChasmJson.Clone).ToList();
-            v.Combo = "";
-            changed = true;
-        }
-        if (linked is not null) Ui.ColoredWrapped(Ui.Blue, $"Linked to '{linked.DisplayName}': edits below change the combo for every wall using it (saved with Save wall).");
-        SaveComboPopup();
-
-        bool rc = EndCapRows(linked?.Rows ?? v.Rows);
-        if (rc && linked is not null) _dirtyCombos.Add(linked.Id);
-        return changed | rc;
-    }
-
-    /// <summary>The cell-by-cell editor: one tab per cell down the end's column (keep / mask / hide).</summary>
-    private bool EndCapRows(List<EndCapRow> rows)
-    {
-        const float label = 120;
-        int depth = Math.Max(1, _wall?.Depth ?? 4);
-        while (rows.Count < depth) rows.Add(new EndCapRow());
-        _rowTab = Math.Clamp(_rowTab, 0, rows.Count - 1);
-        Ui.Hint("The end is the last 64 px of the wall, in slices 64 px tall: Cell 1 is the top slice (under the walkway). One design serves both sides: ends on the other side get its mirror image.");
-        // Which side you shape it from: the controls follow what you see on that side.
-        ImGui.TextUnformatted("Work from");
-        ImGui.SameLine(label);
-        if (Ui.ToggleButton("Right-hand ends", !_capFromLeft, new Num.Vector2(0, 0), "Shape it on an end where the wall stops on its right.")) SetCapSide(false);
-        ImGui.SameLine(0, 4);
-        if (Ui.ToggleButton("Left-hand ends", _capFromLeft, new Num.Vector2(0, 0), "Shape it on an end where the wall stops on its left.\nRight-hand ends get the mirror image.")) SetCapSide(true);
-        Ui.Hint(_capFromLeft ? "In a mask: right is toward the wall, left is where it stops." : "In a mask: left is toward the wall, right is where it stops.");
-        float s = _capFromLeft ? -1 : 1;
-        for (int i = 0; i < rows.Count; i++)
-        {
-            if (i > 0) ImGui.SameLine(0, 4);
-            string tag = rows[i].Mode switch { EndCapRowMode.Stencil => "mask", EndCapRowMode.Hide => "hide", _ => "keep" };
-            if (Ui.ToggleButton($"Cell {i + 1}: {tag}##row{i}", _rowTab == i, new Num.Vector2(0, 0), null)) _rowTab = i;
-            if (ImGui.GetContentRegionAvail().X < 110) ImGui.NewLine();
-        }
-        var row = rows[_rowTab];
-        bool rc = false;
-        int mode = (int)row.Mode;
-        if (ImGui.RadioButton("Keep", mode == 0)) { row.Mode = EndCapRowMode.Keep; rc = true; }
-        ImGui.SameLine();
-        if (ImGui.RadioButton("Mask", mode == 1) && row.Mode != EndCapRowMode.Stencil)
-        {
-            row.Mode = EndCapRowMode.Stencil;
-            if (string.IsNullOrEmpty(row.Stencil)) row.Stencil = "stencils/end caps/taper_1.png";
-            row.FlipX = _capFromLeft; // shows the way round it looks in the grid, on the side you're working from
-            rc = true;
-        }
-        ImGui.SameLine();
-        if (ImGui.RadioButton("Hide (draw nothing)", mode == 2)) { row.Mode = EndCapRowMode.Hide; rc = true; }
-        if (row.Mode == EndCapRowMode.Stencil)
-        {
-            string st = row.Stencil;
-            if (StencilGrid("stencils/end caps", ref st, 44, 44)) { row.Stencil = st; rc = true; }
-            // Stored for right-hand ends; from the left, turn and sideways move are shown mirrored.
-            rc |= SliderRow("Turn", label, () => s * row.Rotation, x => row.Rotation = s * x, -180, 180, "%.0f deg");
-            rc |= SliderRow("Move X", label, () => s * row.OffsetX, x => row.OffsetX = s * x, -64, 64, "%.0f px");
-            rc |= SliderRow("Move Y", label, () => row.OffsetY, x => row.OffsetY = x, -64, 64, "%.0f px");
-            rc |= SliderRow("Size", label, () => row.Scale, x => row.Scale = x, 0.25f, 3f, "%.2fx");
-            bool fx = row.FlipX ^ _capFromLeft;
-            if (ImGui.Checkbox("Flip X##rfx", ref fx)) { row.FlipX = fx ^ _capFromLeft; rc = true; }
-            ImGui.SameLine();
-            bool fy = row.FlipY;
-            if (ImGui.Checkbox("Flip Y##rfy", ref fy)) { row.FlipY = fy; rc = true; }
-            ImGui.SameLine();
-            if (ImGui.Button("Reset placement")) { row.Rotation = 0; row.OffsetX = 0; row.OffsetY = 0; row.Scale = 1; row.FlipY = false; row.FlipX = _capFromLeft; rc = true; }
-        }
-        return rc;
-    }
-
+    /// <summary>Prefabs (end combos) changed while editing, saved with the wall.</summary>
     private readonly HashSet<string> _dirtyCombos = new();
-
-    private void SaveComboPopup()
-    {
-        if (_openSaveCombo) { ImGui.OpenPopup("Save end-cap combo"); _openSaveCombo = false; }
-        CenterNextWindow();
-        if (!ImGui.BeginPopupModal("Save end-cap combo", ImGuiWindowFlags.AlwaysAutoResize)) return;
-        Ui.Hint("Saves these rows as a combo any wall can use (and stay linked to).");
-        ImGui.SetNextItemWidth(300);
-        if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
-        bool enter = ImGui.InputTextWithHint("##cname", "e.g. Taper, 4 cells", ref _newComboName, 60, ImGuiInputTextFlags.EnterReturnsTrue);
-        if ((Ui.AccentButton("Save", new Num.Vector2(120, 0)) || enter) && _newComboName.Trim().Length > 0 && _comboTarget is { } v)
-        {
-            var c = new EndCapComboDef { Name = _newComboName.Trim(), Rows = v.Rows.Select(ChasmJson.Clone).ToList() };
-            c.Id = Services.Defs.SuggestId(typeof(EndCapComboDef), c.Name);
-            Services.Defs.Save(c);
-            v.Combo = c.Id;
-            Status($"Saved combo '{c.Name}'. This end now uses it (linked).");
-            PreviewChanged();
-            ImGui.CloseCurrentPopup();
-        }
-        ImGui.SameLine();
-        if (ImGui.Button("Cancel", new Num.Vector2(100, 0))) ImGui.CloseCurrentPopup();
-        ImGui.EndPopup();
-    }
 
     private bool StepsStep()
     {

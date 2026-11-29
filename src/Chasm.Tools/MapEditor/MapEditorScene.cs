@@ -112,13 +112,9 @@ public sealed partial class MapEditorScene : Scene
                 OpenWallEditor(wallDev, isNew: false);
                 if (parts.FirstOrDefault(x => x.StartsWith("step=")) is { } sd && int.TryParse(sd[5..], out int si)) GoToStep((WallStep)si);
                 if (parts.FirstOrDefault(x => x.StartsWith("variant=")) is { } vd && int.TryParse(vd[8..], out int vi)) { _variantTab = vi; PreviewChanged(); }
-                if (parts.Contains("capdraft")) StartCapDraft(_wall!);
+                if (parts.Contains("capdraft")) StartCapDraft(_wall!, null);
+                if (parts.Contains("capredraw") && _wall!.EndCapVariants.Count > 1) StartCapDraft(_wall, _wall.EndCapVariants[^1]);
                 if (_capDraft is not null && parts.Contains("capleft")) SetCapSide(true);
-                if (_capDraft is not null && parts.Contains("capmask"))
-                {
-                    for (int i = 0; i < 3; i++) _capDraft.Rows.Add(new EndCapRow { Mode = EndCapRowMode.Stencil, Stencil = $"stencils/end caps/taper_{i + 1}.png", FlipX = _capFromLeft });
-                    PreviewChanged();
-                }
                 if (_capDraft is not null && parts.FirstOrDefault(x => x.StartsWith("capend=")) is { } ce && int.TryParse(ce[7..], out int cei)) { _capFocus = cei; FocusCapEnd(); }
                 // capdraw[:capstroke][:capsave]: draw on the end (a scripted diagonal stroke through every cell), then save.
                 if (_capDraft is not null && parts.Contains("capdraw"))
@@ -136,7 +132,7 @@ public sealed partial class MapEditorScene : Scene
                         }
                         PushDrawToRows();
                     }
-                    if (parts.Contains("capsave")) { _capDraft.Name = "Test drawn"; EndCapDraft(keep: true); }
+                    if (parts.Contains("capsave")) EndCapDraft(keep: true);
                 }
                 // nowarp / slant=<x> / recede=<k>: try a wall without its warp, or with slant and recede (in memory only).
                 if (parts.Contains("nowarp")) { _wall!.Warp = null; PreviewChanged(); }

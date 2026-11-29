@@ -55,22 +55,6 @@
       "Rows": [],
       "Combo": "",
       "IsStraight": true
-    },
-    {
-      "Name": "Soft end",
-      "Style": "Soft",
-      "Softness": 48,
-      "Rows": [],
-      "Combo": "",
-      "IsStraight": false
-    },
-    {
-      "Name": "Taper",
-      "Style": "Stencil",
-      "Softness": 48,
-      "Rows": [],
-      "Combo": "taper_3_cells",
-      "IsStraight": false
     }
   ],
   "Rim": false,

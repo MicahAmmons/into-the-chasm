@@ -9,20 +9,20 @@ using Num = System.Numerics;
 namespace Chasm.Tools.MapEditor;
 
 /// <summary>
-/// Wall builder, step 6 (wall ends). End 1 is always the plain straight edge. "+ Add variation"
-/// starts from a saved combo or from scratch. From scratch works on the tile being edited when it
-/// has ends of this wall (every end shows the draft; the view zooms to a right-hand one), otherwise
-/// on a test block with one wall stopping on the right. One design serves every end: it's drawn for
-/// a wall stopping on its right, and ends where the wall stops on its left get the mirror image.
-/// Saving adds it to the wall (and, by default, saves it as a combo other walls can use).
+/// Wall builder, step 6 (wall ends): draw them, or skip and keep the straight cut. End 1 is always
+/// the plain straight edge (the default everywhere). Each drawn end is saved as a prefab named
+/// &lt;floor number&gt;_&lt;cell depth&gt; (e.g. 1_5), so later floors can reuse it, and as one PNG per cell
+/// in content/art/stencils/end caps/&lt;name&gt;/. Drawing happens on the tile being edited when it has
+/// ends of this wall (every end shows the drawing; right-hand ones first, else left-hand), otherwise
+/// on a test block. One drawing serves every end: ends on the other side get its mirror image.
 /// </summary>
 public sealed partial class MapEditorScene
 {
-    /// <summary>The end being made from scratch (already in the wall's list while it's edited).</summary>
+    /// <summary>The end being drawn (already in the wall's list while it's edited).</summary>
     private EndCapVariant? _capDraft;
-    private bool _capDraftAsCombo = true;
-    private bool _openAddCap;
-    private bool _addCapFromSaved;
+    /// <summary>Redrawing an existing end: how it was, to put back on Cancel. Null = a new end.</summary>
+    private EndCapVariant? _capDraftBefore;
+    private bool _openReuseCap;
 
     private bool EndCapStep(WallDef w)
     {
@@ -32,98 +32,126 @@ public sealed partial class MapEditorScene
         {
             list.Insert(0, EndCapVariant.Straight());
             changed = true;
-            Status("Wall end 1 is now the plain straight edge (the default). Your other ends are variations.");
         }
         _variantTab = Math.Clamp(_variantTab, 0, list.Count - 1);
+        ReuseCapPopup(w);
 
-        if (Ui.AccentButton("+ Add variation")) _openAddCap = true;
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Use a saved one, or make one from scratch.");
-        AddCapPopup(w);
-        Ui.Hint("End 1, the straight edge, is used everywhere. Variations can be swapped in on specific spots (Walls page > Swap mode).");
+        if (list.Count == 1)
+        {
+            // Nothing drawn yet: draw one, or skip.
+            Ui.Hint($"How does this wall look where it stops (next to a cell painted 'No wall here...')? Draw the end with the mouse, or skip and keep a straight cut. A drawn end is saved as a prefab ({NextEndName(w)}) that later floors can reuse.");
+            if (Ui.AccentButton("Draw an end", new Num.Vector2(200, 44))) StartCapDraft(w, null);
+            ImGui.SameLine();
+            if (ImGui.Button("Skip: keep the straight cut", new Num.Vector2(220, 44)))
+            {
+                if (!w.Approved.Contains(WallStep.EndCaps.ToString())) w.Approved.Add(WallStep.EndCaps.ToString());
+                int at = Array.FindIndex(WallSteps, x => x.step == WallStep.EndCaps);
+                GoToStep(WallSteps[at + 1].step);
+                Status("Wall ends: straight cut. You can come back and draw some any time.");
+                return true;
+            }
+            if (Services.Defs.All<EndCapComboDef>().Any() && ImGui.Button("Reuse a saved end...")) _openReuseCap = true;
+            return changed;
+        }
+
+        Ui.Hint("End 1, the straight cut, is used everywhere. Drawn ends can be swapped in on specific spots (Walls page > Swap corners & ends).");
         for (int i = 0; i < list.Count; i++)
         {
             if (i > 0) ImGui.SameLine(0, 4);
             if (Ui.ToggleButton($"{i + 1}. {list[i].Name}##ct{i}", _variantTab == i, new Num.Vector2(0, 0), i == 0 ? "The default everywhere" : "Swap in on tiles"))
-            { _variantTab = i; _rowTab = 0; changed = true; }
+            { _variantTab = i; changed = true; }
             if (ImGui.GetContentRegionAvail().X < 120) ImGui.NewLine();
         }
-        if (list.Count > 1)
-        {
-            if (ImGui.Checkbox("Compare side by side", ref _compareVariants)) changed = true;
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("On: the ends in the preview show 1, 2, 3... left to right.\nOff: every end shows the one you're editing.");
-        }
+        if (Ui.AccentButton("+ Draw another end")) StartCapDraft(w, null);
+        ImGui.SameLine();
+        if (Services.Defs.All<EndCapComboDef>().Any() && ImGui.Button("Reuse a saved end...")) _openReuseCap = true;
+        if (ImGui.Checkbox("Compare side by side", ref _compareVariants)) changed = true;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("On: the ends in the preview show 1, 2, 3... left to right.\nOff: every end shows the one selected.");
         ImGui.Separator();
 
         if (_variantTab == 0)
         {
-            Ui.Colored(Ui.Accent, "Straight edge");
+            Ui.Colored(Ui.Accent, "Straight cut");
             Ui.Hint("The wall is simply cut straight where it stops. Nothing to set.");
             return changed;
         }
         var v = list[_variantTab];
-        changed |= EndCapFields(v);
-        ImGui.Spacing();
-        if (ImGui.Button("Delete this variation")) { list.RemoveAt(_variantTab); _variantTab = Math.Max(0, _variantTab - 1); changed = true; }
-        Ui.Hint("Spots that swapped to a deleted variation fall back to the nearest one.");
+        var combo = string.IsNullOrEmpty(v.Combo) ? null : Services.Defs.TryGet<EndCapComboDef>(v.Combo, out var c) ? c : null;
+        Ui.Colored(Ui.Accent, v.Name);
+        Ui.Hint(combo is null ? "Drawn for this wall only." : $"Prefab '{combo.DisplayName}' ({combo.Rows.Count} cells). Redrawing it updates every wall that uses it.");
+        if (Ui.AccentButton("Redraw this end")) StartCapDraft(w, v);
+        ImGui.SameLine();
+        if (ImGui.Button("Delete from this wall")) { list.RemoveAt(_variantTab); _variantTab = Math.Max(0, _variantTab - 1); changed = true; }
+        Ui.Hint("The prefab stays saved for other walls. Spots that swapped to a removed end fall back to the nearest one.");
         return changed;
     }
 
-    private void AddCapPopup(WallDef w)
+    /// <summary>A new drawn end's prefab name: floor number _ cell depth (e.g. 1_5), then 1_5_2, 1_5_3...</summary>
+    private string NextEndName(WallDef w)
     {
-        if (_openAddCap) { ImGui.OpenPopup("Add a wall end variation"); _openAddCap = false; _addCapFromSaved = false; }
+        string root = $"{(_floor is null ? "sketch" : _floor.Number.ToString())}_{Math.Max(1, w.Depth)}";
+        bool Taken(string n) =>
+            Services.Defs.All<EndCapComboDef>().Any(c => c.Id == n || c.DisplayName == n) || w.EndCapVariants.Any(v => v.Name == n)
+            || Directory.Exists(Path.Combine(Services.Paths.Art, "stencils", "end caps", n));
+        if (!Taken(root)) return root;
+        for (int k = 2; ; k++) if (!Taken($"{root}_{k}")) return $"{root}_{k}";
+    }
+
+    /// <summary>Saved ends (prefabs), ones as deep as this wall first.</summary>
+    private void ReuseCapPopup(WallDef w)
+    {
+        if (_openReuseCap) { ImGui.OpenPopup("Reuse a saved end"); _openReuseCap = false; }
         CenterNextWindow();
-        if (!ImGui.BeginPopupModal("Add a wall end variation", ImGuiWindowFlags.AlwaysAutoResize)) return;
-        if (!_addCapFromSaved)
-        {
-            Ui.Hint("Start from a saved one, or make a new one cell by cell.");
-            if (ImGui.Button("Use a saved one", new Num.Vector2(220, 48))) _addCapFromSaved = true;
-            ImGui.SameLine();
-            if (Ui.AccentButton("Make one from scratch", new Num.Vector2(220, 48))) { ImGui.CloseCurrentPopup(); StartCapDraft(w); }
-        }
-        else
-        {
-            var combos = Services.Defs.All<EndCapComboDef>().OrderBy(c => c.DisplayName).ToList();
-            if (combos.Count == 0) Ui.Hint("Nothing saved yet. Make one from scratch: it's saved for every wall to use.");
-            else
+        if (!ImGui.BeginPopupModal("Reuse a saved end", ImGuiWindowFlags.AlwaysAutoResize)) return;
+        var combos = Services.Defs.All<EndCapComboDef>().OrderByDescending(c => c.Rows.Count == w.Depth).ThenBy(c => c.DisplayName).ToList();
+        Ui.Hint("Pick one. It stays linked: redraw it and every wall using it updates.");
+        ImGui.BeginChild("combos", new Num.Vector2(420, Math.Min(280, combos.Count * 26 + 12)), ImGuiChildFlags.Borders);
+        foreach (var c in combos)
+            if (ImGui.Selectable($"{c.DisplayName}    ({c.Rows.Count} cells{(c.Rows.Count == w.Depth ? ", same depth" : "")})##{c.Id}"))
             {
-                Ui.Hint("Pick one. It stays linked: improve the saved one and every wall using it updates.");
-                ImGui.BeginChild("combos", new Num.Vector2(460, Math.Min(260, combos.Count * 26 + 12)), ImGuiChildFlags.Borders);
-                foreach (var c in combos)
-                    if (ImGui.Selectable($"{c.DisplayName}    ({RowSummary(c.Rows)})##{c.Id}"))
-                    {
-                        w.EndCapVariants.Add(new EndCapVariant { Name = c.DisplayName, Style = EndCapStyle.Stencil, Combo = c.Id });
-                        _variantTab = w.EndCapVariants.Count - 1;
-                        _rowTab = 0;
-                        PreviewChanged();
-                        Status($"Added '{c.DisplayName}' to this wall's ends. Save the wall to keep it.");
-                        ImGui.CloseCurrentPopup();
-                    }
-                ImGui.EndChild();
+                w.EndCapVariants.Add(new EndCapVariant { Name = c.DisplayName, Style = EndCapStyle.Stencil, Combo = c.Id });
+                _variantTab = w.EndCapVariants.Count - 1;
+                PreviewChanged();
+                Status($"Added '{c.DisplayName}' to this wall's ends. Save the wall to keep it.");
+                ImGui.CloseCurrentPopup();
             }
-            if (ImGui.Button("< Back")) _addCapFromSaved = false;
-        }
-        ImGui.SameLine();
+        ImGui.EndChild();
         if (ImGui.Button("Cancel", new Num.Vector2(100, 0))) ImGui.CloseCurrentPopup();
         ImGui.EndPopup();
     }
 
-    private static string RowSummary(List<EndCapRow> rows) =>
-        string.Join(", ", rows.Select(r => r.Mode switch { EndCapRowMode.Stencil => "mask", EndCapRowMode.Hide => "hide", _ => "keep" }));
-
-    private void StartCapDraft(WallDef w)
+    /// <summary>Draws a new end (<paramref name="existing"/> null) or redraws one: straight into drawing on the end.</summary>
+    private void StartCapDraft(WallDef w, EndCapVariant? existing)
     {
         if (w.EndCapVariants.Count == 0 || !w.EndCapVariants[0].IsStraight) w.EndCapVariants.Insert(0, EndCapVariant.Straight());
-        _capDraft = new EndCapVariant { Name = $"End {w.EndCapVariants.Count + 1}", Style = EndCapStyle.Stencil };
-        w.EndCapVariants.Add(_capDraft);
-        _variantTab = w.EndCapVariants.Count - 1;
-        _rowTab = 0;
+        if (existing is null)
+        {
+            _capDraft = new EndCapVariant { Name = NextEndName(w), Style = EndCapStyle.Stencil };
+            w.EndCapVariants.Add(_capDraft);
+            _capDraftBefore = null;
+        }
+        else
+        {
+            _capDraftBefore = ChasmJson.Clone(existing);
+            // Draw on its cells as they are now (a linked prefab's cells are copied in to draw on).
+            existing.Rows = existing.RowsFrom(id => Services.Defs.TryGet<EndCapComboDef>(id, out var c) ? c : null).Select(ChasmJson.Clone).ToList();
+            existing.Style = EndCapStyle.Stencil;
+            _capDraft = existing;
+            // Draw against its own rows while editing (the prefab updates on save).
+            _capDraftCombo = existing.Combo;
+            existing.Combo = "";
+        }
+        _variantTab = w.EndCapVariants.IndexOf(_capDraft);
         _compareVariants = false;
-        _capDraftAsCombo = true;
         _capFocus = 0;
         _capFromLeft = false;      // right-hand ends first; if the tile only has left-hand ones, it switches
         _capSideChosen = false;
         BuildPreview();
+        if (FocusedEnd()?.Frame is not null) StartCapDrawing(_capDraft);
     }
+
+    /// <summary>The prefab an end being redrawn belongs to ("" = none yet).</summary>
+    private string _capDraftCombo = "";
 
     /// <summary>The cell painted 'no wall' in the preview copy only, so a tile without ends still shows some.</summary>
     private CellCoord? _capTempGap;
@@ -215,17 +243,17 @@ public sealed partial class MapEditorScene
     private bool CapDraftPanel(WallDef w)
     {
         var d = _capDraft!;
-        Ui.Colored(Ui.Accent, "New wall end, from scratch");
+        Ui.Colored(Ui.Accent, _capDraftBefore is null ? $"Draw a new end: prefab '{d.Name}'" : $"Redraw '{d.Name}'");
         var ends = CapDraftEnds();
         bool onTile = _previewOnTile && _tile is not null && ends.Count > 0 && _previewTile?.Id == "__wall_builder_tile";
         if (onTile)
         {
             int rights = ends.Count(e => e.EndOnRight);
-            Ui.Hint($"On your tile: every end of this wall shows the new end ({rights} where it stops on the right, {ends.Count - rights} on the left).");
+            Ui.Hint($"On your tile: every end of this wall shows the drawing ({rights} where it stops on the right, {ends.Count - rights} on the left; one side is the mirror image).");
             if (_capTempGap is not null)
                 Ui.ColoredWrapped(Ui.Blue, "Your tile has no ends of this wall on that side, so the preview opens a one-cell gap in it to show some. Only in the preview: your tile isn't changed. (Real ends come from painting cells with 'No wall here...' on the Walls page.)");
             var cur = ends[Math.Clamp(_capFocus, 0, ends.Count - 1)];
-            ImGui.TextUnformatted($"Looking at end {Math.Clamp(_capFocus, 0, ends.Count - 1) + 1} of {ends.Count}: ");
+            ImGui.TextUnformatted($"End {Math.Clamp(_capFocus, 0, ends.Count - 1) + 1} of {ends.Count}: ");
             ImGui.SameLine(0, 0);
             bool mine = cur.EndOnRight != _capFromLeft;
             Ui.Colored(mine ? Ui.Good : Ui.Blue, (cur.EndOnRight ? "wall stops on the right" : "wall stops on the left") + (mine ? " (the side you're working from)" : " (mirror image)"));
@@ -234,66 +262,66 @@ public sealed partial class MapEditorScene
             if (ImGui.Button("Next end >")) { _capFocus++; FocusCapEnd(); }
         }
         else Ui.Hint("A test block: one wall stopping on the right, in this wall's own picture and settings." + (_previewOnTile ? " (This wall has no straight stretch on your tile to open a gap in.)" : ""));
-        bool changed = NameRow(d.Name, n => d.Name = n);
-        if (CapDrawing) { CapDrawPanel(); return changed; }
-        if (Ui.AccentButton("Draw it yourself...") && FocusedEnd()?.Frame is not null) StartCapDrawing(d);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draw the end's shape with the mouse, straight on the wall in the view.\nEach cell becomes its own mask; the whole end is saved as a combo too.");
-        changed |= EndCapRows(d.Rows);
-        ImGui.Spacing();
-        ImGui.Checkbox("Also save it as a combo other walls can use", ref _capDraftAsCombo);
-        return changed;
+        ImGui.TextUnformatted("Work from");
+        ImGui.SameLine(120);
+        if (Ui.ToggleButton("Right-hand ends", !_capFromLeft, new Num.Vector2(0, 0), "Draw on an end where the wall stops on its right.")) SetCapSide(false);
+        ImGui.SameLine(0, 4);
+        if (Ui.ToggleButton("Left-hand ends", _capFromLeft, new Num.Vector2(0, 0), "Draw on an end where the wall stops on its left.\nThe other side gets the mirror image.")) SetCapSide(true);
+        if (!CapDrawing && FocusedEnd()?.Frame is not null) StartCapDrawing(d);
+        if (CapDrawing) CapDrawPanel();
+        return false;
     }
 
     private void CapDraftFooter(WallDef w)
     {
-        ImGui.BeginDisabled(string.IsNullOrWhiteSpace(_capDraft!.Name));
-        if (Ui.AccentButton("Save & add to wall", new Num.Vector2(180, 0))) EndCapDraft(keep: true);
-        ImGui.EndDisabled();
+        if (Ui.AccentButton(_capDraftBefore is null ? "Save end" : "Save changes", new Num.Vector2(180, 0))) EndCapDraft(keep: true);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Saves prefab '{_capDraft!.Name}' (one mask per cell, plus the whole end) and adds it to this wall.");
         ImGui.SameLine();
         if (ImGui.Button("Cancel", new Num.Vector2(100, 0))) EndCapDraft(keep: false);
     }
 
-    /// <summary>Leaves the from-scratch view: keeps the new end (saved) or throws it away.</summary>
+    /// <summary>Leaves drawing: saves the end as a prefab and adds it to the wall, or throws it away (a redraw goes back to how it was).</summary>
     private void EndCapDraft(bool keep)
     {
         var w = _wall;
         var d = _capDraft;
+        var before = _capDraftBefore;
+        string comboId = _capDraftCombo;
         StopCapDrawing();
         _capDraft = null;
+        _capDraftBefore = null;
+        _capDraftCombo = "";
         if (w is not null && d is not null)
         {
             if (!keep)
             {
-                w.EndCapVariants.Remove(d); _variantTab = 0;
+                if (before is null) { w.EndCapVariants.Remove(d); _variantTab = 0; }
+                else { d.Rows = before.Rows; d.Combo = before.Combo; d.Style = before.Style; d.Name = before.Name; }
                 foreach (var k in _drawKeys) Services.TileVisuals.DropStencil(k);
                 _drawKeys.Clear();
             }
             else
             {
-                d.Name = d.Name.Trim();
-                // Hand-drawn cells become PNGs of their own (usable alone from the mask grid).
-                WriteDrawnMasks(d);
-                if (_capDraftAsCombo)
-                {
-                    var c = new EndCapComboDef { Name = d.Name, Rows = d.Rows.Select(ChasmJson.Clone).ToList() };
-                    c.Id = Services.Defs.SuggestId(typeof(EndCapComboDef), c.Name);
-                    Services.Defs.Save(c);
-                    d.Combo = c.Id;
-                    d.Rows = new();
-                }
+                // Each drawn cell becomes a PNG of its own; the whole end becomes the prefab.
+                var existing = string.IsNullOrEmpty(comboId) ? null : Services.Defs.TryGet<EndCapComboDef>(comboId, out var c0) ? c0 : null;
+                WriteDrawnMasks(d, existing?.DisplayName);
+                var combo = existing ?? new EndCapComboDef { Name = d.Name, Id = Services.Defs.SuggestId(typeof(EndCapComboDef), d.Name) };
+                combo.Rows = d.Rows.Select(ChasmJson.Clone).ToList();
+                Services.Defs.Save(combo);
+                d.Combo = combo.Id;
+                d.Rows = new();
                 _variantTab = w.EndCapVariants.IndexOf(d);
             }
         }
-        _rowTab = 0;
         BuildPreview();
         FitView();
         if (!keep || w is null || d is null) return;
         if (!_wallIsNew && !string.IsNullOrWhiteSpace(w.Name) && !string.IsNullOrEmpty(w.Texture))
         {
             SaveWall();
-            Status($"Added '{d.Name}' to {w.DisplayName} and saved{(_capDraftAsCombo ? " (also saved as a combo for other walls)" : "")}.");
+            Status($"Saved end '{d.Name}' (prefab, one mask per cell) and the wall.");
         }
-        else Status($"Added '{d.Name}'. Save the wall to keep it.");
+        else Status($"Saved end '{d.Name}' as a prefab. Save the wall to keep it on this wall.");
     }
 
     /// <summary>
