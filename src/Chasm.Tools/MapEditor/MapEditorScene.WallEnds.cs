@@ -274,10 +274,14 @@ public sealed partial class MapEditorScene
 
     private void CapDraftFooter(WallDef w)
     {
-        if (Ui.AccentButton(_capDraftBefore is null ? "Save end" : "Save changes", new Num.Vector2(180, 0))) EndCapDraft(keep: true);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Saves prefab '{_capDraft!.Name}' (one mask per cell, plus the whole end) and adds it to this wall.");
+        if (_capDraft is not { } d) return;
+        // Read everything first: saving or cancelling ends the draft (it's null afterwards).
+        bool save = Ui.AccentButton(_capDraftBefore is null ? "Save end" : "Save changes", new Num.Vector2(180, 0));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Saves prefab '{d.Name}' (one mask per cell, plus the whole end) and adds it to this wall.");
         ImGui.SameLine();
-        if (ImGui.Button("Cancel", new Num.Vector2(100, 0))) EndCapDraft(keep: false);
+        bool cancel = ImGui.Button("Cancel", new Num.Vector2(100, 0));
+        if (save) EndCapDraft(keep: true);
+        else if (cancel) EndCapDraft(keep: false);
     }
 
     /// <summary>Leaves drawing: saves the end as a prefab and adds it to the wall, or throws it away (a redraw goes back to how it was).</summary>
