@@ -715,4 +715,33 @@ public class RegionMaskTests
         Assert.Contains(ends, j => j.Cell.Equals(new CellCoord(12, -1)) && j.Slices == grey.Depth);
         Assert.All(ends, j => Assert.NotNull(j.Frame));
     }
+
+    [Fact]
+    public void Wall_ends_know_their_side_and_swap_one_at_a_time()
+    {
+        // Walkway 13..14,-2, then a step down to 15,-1 running right to the tile's edge.
+        var cells = new List<CellCoord> { new(13, -2), new(14, -2) };
+        for (int q = 15; q <= 40; q++) if (IsoGrid.InTile(new CellCoord(q, -1))) cells.Add(new(q, -1));
+        var t = TileArtTests.WalkableTile(cells.ToArray());
+        var (floor, walls, grey, _) = TileArtTests.WallFloor();
+        grey.EndCapVariants.Add(new EndCapVariant { Name = "soft 2", Style = EndCapStyle.Soft, Softness = 30 });
+        List<WallJunction> Ends() { var js = new List<WallJunction>(); AutoWalls.Build(t, floor, up: false, walls, js); return js.Where(j => j.Part == WallPart.EndCap).ToList(); }
+
+        // The wall under 15,-1 runs right, so it stops on its left.
+        Assert.False(Assert.Single(Ends(), j => j.Cell.Equals(new CellCoord(15, 0))).EndOnRight);
+        // 14,-2's one-cell lower-right face ends both ways at the same cell: two ends, two markers.
+        var both = Ends().Where(j => j.Cell.Equals(new CellCoord(15, -2))).ToList();
+        Assert.Equal(2, both.Count);
+        Assert.Single(both, j => j.EndOnRight); Assert.Single(both, j => !j.EndOnRight);
+        Assert.NotEqual(both[0].Point, both[1].Point);
+        // Swapping the right-hand one leaves the left-hand one alone.
+        t.WallVariants.Add(new TileWallVariant { Side = "down", Part = WallPart.EndCap, Cell = new CellCoord(15, -2), Index = 1, EndOnRight = true });
+        var after = Ends().Where(j => j.Cell.Equals(new CellCoord(15, -2))).ToList();
+        Assert.Equal(1, after.Single(j => j.EndOnRight).Index);
+        Assert.Equal(0, after.Single(j => !j.EndOnRight).Index);
+        // Older swaps (no side) still apply to every end at the cell.
+        t.WallVariants.Clear();
+        t.WallVariants.Add(new TileWallVariant { Side = "down", Part = WallPart.EndCap, Cell = new CellCoord(15, -2), Index = 1 });
+        Assert.All(Ends().Where(j => j.Cell.Equals(new CellCoord(15, -2))), j => Assert.Equal(1, j.Index));
+    }
 }

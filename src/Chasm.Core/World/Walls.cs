@@ -248,6 +248,12 @@ public sealed class TileWallVariant
     [Tooltip("The cell that identifies the spot: the walkway cell above an outer corner, the notch cell, or the end's top cell.")]
     public CellCoord Cell { get; set; }
     public int Index { get; set; }
+    /// <summary>
+    /// Wall ends: which end at that cell (the wall stops on its right, or its left) - a one-cell
+    /// face can end both ways at the same cell. Null (older files): every end at the cell.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? EndOnRight { get; set; }
 }
 
 /// <summary>A spot on a tile where a variant applies (for the editor's swap markers).</summary>
@@ -494,8 +500,10 @@ public static class AutoWalls
         var paint = new Dictionary<CellCoord, string>();
         foreach (var p in tile.WallPaint.Where(p => p.Side == side))
             foreach (var c in p.Cells) paint[c] = p.Wall;
-        var chosen = tile.WallVariants.Where(v => v.Side == side).GroupBy(v => (v.Part, v.Cell)).ToDictionary(g => g.Key, g => g.Last().Index);
-        int VariantAt(WallPart part, CellCoord cell) => chosen.TryGetValue((part, cell), out var i) ? i : 0;
+        var chosen = tile.WallVariants.Where(v => v.Side == side).GroupBy(v => (v.Part, v.Cell, v.EndOnRight)).ToDictionary(g => g.Key, g => g.Last().Index);
+        int VariantAt(WallPart part, CellCoord cell, bool? endOnRight = null) =>
+            endOnRight is { } r && chosen.TryGetValue((part, cell, r), out var exact) ? exact
+            : chosen.TryGetValue((part, cell, null), out var i) ? i : 0;
 
         int s = up ? -1 : 1;
         bool Walk(CellCoord c) => tile.IsWalkable(c);
@@ -682,7 +690,10 @@ public static class AutoWalls
                 var col = Column(isLeft ? LeftN(w) : RightN(w), wall.Depth);
                 if (col.Count == 0) continue;
                 int visible = VisibleDepth(col);
-                var cap = wall.Cap(VariantAt(WallPart.EndCap, col[0]));
+                // Which way the wall stops is known below; work it out first (swaps are kept per side).
+                float xdir0 = !up && !isLeft ? -1 : 1;
+                bool endOnRight0 = isStart ? xdir0 < 0 : xdir0 > 0;
+                var cap = wall.Cap(VariantAt(WallPart.EndCap, col[0], endOnRight0));
                 // Where the wall stops: the end of this cell's edge that touches the gap. Along a
                 // line, later cells sit further right, except for down-right faces.
                 float xdir = !up && !isLeft ? -1 : 1;
@@ -694,7 +705,10 @@ public static class AutoWalls
                 var mid = EdgeMid(w, isLeft, up);
                 float edgeY = mid.Y + slope * (inner - mid.X);
                 var frame = new EndStencil(inner, cx, edgeY, slope, 0, up, false, "", Lean: piece.ScreenLean);
-                junctions?.Add(new WallJunction(WallPart.EndCap, col[0], IsoGrid.CellCenter(col[0]), wall, VariantAt(WallPart.EndCap, col[0]), up, wall.EndCapVariants.Count, endOnRight)
+                // The marker sits on the end itself (just in from where it stops, half a cell down),
+                // so two ends at one cell don't sit on top of each other.
+                var spot = frame.Forward(cx + (inner - cx) * 0.25f, EndStencil.Size * 0.5f * Math.Min(visible, 2));
+                junctions?.Add(new WallJunction(WallPart.EndCap, col[0], spot, wall, VariantAt(WallPart.EndCap, col[0], endOnRight), up, wall.EndCapVariants.Count, endOnRight)
                     { Frame = frame, Slices = visible });
                 if (cap.Style == EndCapStyle.Soft)
                     piece.Clips.Add(new ClipZone(null, cx, KeepLeft: endOnRight, Ramp: true, cap.Softness, piece.ScreenLeanDegrees, piece.EdgeYAt(cx)));

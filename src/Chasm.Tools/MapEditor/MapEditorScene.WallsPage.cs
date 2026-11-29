@@ -157,7 +157,9 @@ public sealed partial class MapEditorScene
         if (hit is null || Num.Vector2.Distance(hit.Point, _hoverPx) > pick) return true;
         var t = _tile!;
         string side = hit.Up ? "up" : "down";
-        t.WallVariants.RemoveAll(v => v.Side == side && v.Part == hit.Part && v.Cell.Equals(hit.Cell));
+        // Wall ends are kept per side (a one-cell face can end both ways at one cell).
+        bool? endSide = hit.Part == WallPart.EndCap ? hit.EndOnRight : null;
+        t.WallVariants.RemoveAll(v => v.Side == side && v.Part == hit.Part && v.Cell.Equals(hit.Cell) && (endSide is null || v.EndOnRight is null || v.EndOnRight == endSide));
         int next = 0;
         if (input.LeftClicked)
         {
@@ -166,7 +168,7 @@ public sealed partial class MapEditorScene
             int at = order.IndexOf(Math.Clamp(hit.Index, 0, hit.Count - 1));
             next = order[(at + 1) % order.Count];
         }
-        if (next != 0) t.WallVariants.Add(new TileWallVariant { Side = side, Part = hit.Part, Cell = hit.Cell, Index = next });
+        if (next != 0) t.WallVariants.Add(new TileWallVariant { Side = side, Part = hit.Part, Cell = hit.Cell, Index = next, EndOnRight = endSide });
         Edited();
         string partName = hit.Part switch { WallPart.OuterCorner => "Outer corner", WallPart.InnerCorner => "Inner corner", WallPart.EndCap => "Wall end", _ => "Bottom edge" };
         var entry = WallList.FirstOrDefault(e => e.Wall == hit.Wall.Id);
@@ -194,11 +196,14 @@ public sealed partial class MapEditorScene
         {
             var p = new Vector2(j.Point.X, j.Point.Y);
             var col = j.Count <= 1 ? new Color(170, 170, 180) * 0.75f : j.Index == 0 ? new Color(120, 200, 255) : new Color(255, 190, 70);
-            d.DiamondFill(b, p, 34 * px, 34 * px, Color.Black * (j.Count <= 1 ? 0.35f : 0.55f));
-            d.DiamondOutline(b, p, 38 * px, 38 * px, col, 2 * px);
-            d.TextCentered(b, $"{Math.Min(j.Index, j.Count - 1) + 1}/{j.Count}", p, col, 15 * px, bold: true);
-            // Wall ends: how many cells of it show here (a step hides the rest behind the face in front).
-            if (j.Part == WallPart.EndCap) d.TextCentered(b, $"{j.Slices} deep", p + new Vector2(0, 26 * px), col, 12 * px);
+            // Wall ends are smaller (two can sit close together, e.g. both ends of a one-cell face).
+            float size = j.Part == WallPart.EndCap ? 26 : 34;
+            d.DiamondFill(b, p, size * px, size * px, Color.Black * (j.Count <= 1 ? 0.35f : 0.55f));
+            d.DiamondOutline(b, p, (size + 4) * px, (size + 4) * px, col, 2 * px);
+            d.TextCentered(b, $"{Math.Min(j.Index, j.Count - 1) + 1}/{j.Count}", p, col, (j.Part == WallPart.EndCap ? 12 : 15) * px, bold: true);
+            // Wall ends: which way the wall stops (L = on its left, R = on its right) and how many cells show
+            // (a step hides the rest behind the face in front).
+            if (j.Part == WallPart.EndCap) d.TextCentered(b, $"{(j.EndOnRight ? "R" : "L")} {j.Slices}", p + new Vector2(0, 20 * px), col, 11 * px, bold: true);
         }
     }
 
@@ -640,8 +645,9 @@ public sealed partial class MapEditorScene
             foreach (var j in _previewJunctions.Where(j => j.Part == pt && j.Wall == w).OrderBy(j => j.Point.X))
             {
                 int index = _compareVariants && j.Count > 0 ? k++ % j.Count : _variantTab;
-                _previewTile.WallVariants.RemoveAll(v => v.Side == (j.Up ? "up" : "down") && v.Part == pt && v.Cell.Equals(j.Cell));
-                _previewTile.WallVariants.Add(new TileWallVariant { Side = j.Up ? "up" : "down", Part = pt, Cell = j.Cell, Index = index });
+                bool? endSide = pt == WallPart.EndCap ? j.EndOnRight : null;
+                _previewTile.WallVariants.RemoveAll(v => v.Side == (j.Up ? "up" : "down") && v.Part == pt && v.Cell.Equals(j.Cell) && (endSide is null || v.EndOnRight is null || v.EndOnRight == endSide));
+                _previewTile.WallVariants.Add(new TileWallVariant { Side = j.Up ? "up" : "down", Part = pt, Cell = j.Cell, Index = index, EndOnRight = endSide });
             }
         }
         Services.TileVisuals.Invalidate(_previewTile);

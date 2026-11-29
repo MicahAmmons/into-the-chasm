@@ -49,14 +49,29 @@ public sealed class InputState
     public Point MouseDelta => _mouse.Position - _prevMouse.Position;
     public bool RightReleased => _mouse.RightButton == ButtonState.Released && _prevMouse.RightButton == ButtonState.Pressed;
 
+    private bool _wasActive;
+
     public void Update(Canvas canvas, bool windowActive)
     {
         _prevKb = _kb;
         _prevMouse = _mouse;
         _kb = windowActive ? Keyboard.GetState() : default;
-        _mouse = windowActive ? Mouse.GetState() : default;
+        if (windowActive)
+        {
+            _mouse = Mouse.GetState();
+            // Back from another window: start from here. The scroll wheel is a running total, so
+            // comparing it with the frozen state (or with zero, as before) read as one huge scroll
+            // and threw the view somewhere random.
+            if (!_wasActive) _prevMouse = Released(_mouse);
+        }
+        // Away: hold the pointer and wheel where they were (buttons up), so nothing moves.
+        else _mouse = Released(_mouse);
+        _wasActive = windowActive;
         MouseCanvas = canvas.WindowToCanvas(_mouse.Position);
     }
+
+    private static MouseState Released(MouseState m) => new(m.X, m.Y, m.ScrollWheelValue,
+        ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, m.HorizontalScrollWheelValue);
 
     public bool MouseInCanvas => MouseCanvas.X >= 0 && MouseCanvas.Y >= 0 && MouseCanvas.X < 1920 && MouseCanvas.Y < 1080;
 
