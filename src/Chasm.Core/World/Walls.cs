@@ -364,6 +364,9 @@ public sealed class WallPiece
     public float Skew { get; set; }
     public bool Mirror { get; set; }
     public List<ClipZone> Clips { get; } = new();
+    /// <summary>Faces: the screen x span of their edge (where the walkway edge they hang from runs).</summary>
+    public float SpanMinX { get; set; }
+    public float SpanMaxX { get; set; }
     public List<CellStencil> Stencils { get; } = new();
     /// <summary>Wall-end masks, each on one 64 px slice of the end (see <see cref="EndStencil"/>).</summary>
     public List<EndStencil> Ends { get; } = new();
@@ -622,6 +625,7 @@ public static class AutoWalls
                 minX = Math.Min(minX, a); maxX = Math.Max(maxX, b);
             }
             bool cornerAtMin = false, cornerAtMax = false;
+            piece.SpanMinX = minX; piece.SpanMaxX = maxX;
 
             foreach (var w in run)
             {

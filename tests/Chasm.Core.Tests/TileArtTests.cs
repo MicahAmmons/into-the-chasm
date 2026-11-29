@@ -744,4 +744,25 @@ public class RegionMaskTests
         t.WallVariants.Add(new TileWallVariant { Side = "down", Part = WallPart.EndCap, Cell = new CellCoord(15, -2), Index = 1 });
         Assert.All(Ends().Where(j => j.Cell.Equals(new CellCoord(15, -2))), j => Assert.Equal(1, j.Index));
     }
+
+    [Fact]
+    public void Erased_bottom_repeats_every_two_cells_from_the_fade_line()
+    {
+        // A 64 x 32 (half-res) pattern: its left half erased, right half kept.
+        var alpha = new float[64 * 32];
+        for (int y = 0; y < 32; y++) for (int x = 32; x < 64; x++) alpha[y * 64 + x] = 1f;
+        var pat = new StencilImage(64, 32, alpha);
+        var area = new MaskArea(0, 0, 200, 220);
+        var a = Enumerable.Repeat(1f, area.W * area.H).ToArray();
+        var edge = Enumerable.Repeat(10f, area.W).ToArray();                  // the edge line at half-res y = 10
+        var fade = new EdgeFade(true, 2, 1, FadeAngle.Level) { Pattern = "p" };  // fade starts 2 cells down
+        RegionMask.ApplyPatternIn(area, a, edge, fade, pat);
+        float At(float fullX, float depthFull) { int x = (int)(fullX / 2), y = (int)(10 + depthFull / 2); return a[y * area.W + x]; }
+        float inside = (2 - EdgeFade.PatternLeadCells) * 64 + 20;            // inside the pattern band
+        Assert.Equal(1f, At(30, 10));                                         // above the band: untouched
+        Assert.True(At(20, inside) < 0.01f);                                  // left half: erased
+        Assert.True(At(100, inside) > 0.99f);                                 // right half: kept
+        Assert.True(At(128 + 20, inside) < 0.01f);                            // and again two cells on
+        Assert.True(At(20, inside + 200) < 0.01f);                            // below the band: its last row carries on
+    }
 }

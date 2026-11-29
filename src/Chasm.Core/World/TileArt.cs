@@ -92,6 +92,13 @@ public readonly record struct EdgeFade(bool Lower, float StartCells, float Lengt
 {
     public const float CellPx = 64f;
 
+    /// <summary>A hand-erased bottom (mask picture key, see <see cref="WallFade.BottomPattern"/>); "" = none.</summary>
+    public string Pattern { get; init; } = "";
+    /// <summary>The bottom pattern's width on screen (full px): two cells along the wall, repeated.</summary>
+    public const float PatternWidth = 128f;
+    /// <summary>The bottom pattern starts this many cells above the fade's start (so it can reach up into the solid part).</summary>
+    public const float PatternLeadCells = 1f;
+
     public bool HasLine => !float.IsNaN(LineX);
 
     /// <summary>This fade measured from a fixed line.</summary>

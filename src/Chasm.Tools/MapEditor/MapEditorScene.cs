@@ -113,6 +113,26 @@ public sealed partial class MapEditorScene : Scene
                 if (parts.FirstOrDefault(x => x.StartsWith("step=")) is { } sd && int.TryParse(sd[5..], out int si)) GoToStep((WallStep)si);
                 if (parts.FirstOrDefault(x => x.StartsWith("variant=")) is { } vd && int.TryParse(vd[8..], out int vi)) { _variantTab = vi; PreviewChanged(); }
                 if (parts.Contains("capdraft")) StartCapDraft(_wall!, null);
+                // boterase[:botstroke][:botmid][:botsave]: the Bottom step - erase, a scripted stroke, held mid-air or saved.
+                if (parts.Contains("boterase") && BottomFade() is { } bfade)
+                {
+                    GoToStep(WallStep.Bottom);
+                    StartBottomErase(bfade);
+                    if (parts.Contains("botstroke") && _botPieces.FirstOrDefault(f => f.Kind == WallPieceKind.Face && !f.Up && f.Cells.Count > 6) is { } face)
+                    {
+                        _botFace = face;
+                        _botUndo.Add((float[])_botCells!.Clone());
+                        _botStrokeStart = (float[])_botCells.Clone();
+                        _botStrokeTop = int.MaxValue; _botStrokeBottom = -1;
+                        _botSize = 22; _botIntensity = 1f; _botSoftness = 0.5f;
+                        float x0 = face.Cells.Average(c => IsoGrid.CellCenter(c).X) - 60;
+                        float depth = (bfade.Start + bfade.Length * 0.3f) * EdgeFade.CellPx;
+                        for (float x = x0; x <= x0 + 90; x += 4) BottomStamp(bfade, new Vector2(x, face.EdgeYAt(x) + depth + 18 * MathF.Sin(x / 14f)), restore: false);
+                        if (parts.Contains("botmid")) { _botLast = Vector2.Zero; _botOverlayDirty = true; _botHold = true; }
+                        else PushBottom(bfade);
+                    }
+                    if (parts.Contains("botsave")) StopBottomErase(keep: true);
+                }
                 if (parts.Contains("capredraw") && _wall!.EndCapVariants.Count > 1) StartCapDraft(_wall, _wall.EndCapVariants[^1]);
                 if (_capDraft is not null && parts.Contains("capleft")) SetCapSide(true);
                 if (_capDraft is not null && parts.FirstOrDefault(x => x.StartsWith("capend=")) is { } ce && int.TryParse(ce[7..], out int cei)) { _capFocus = cei; FocusCapEnd(); }

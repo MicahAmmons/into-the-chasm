@@ -470,7 +470,7 @@ public sealed partial class MapEditorScene
 
     // ------------------------------------------------------------------ wall builder (step by step)
 
-    private enum WallStep { Picture, LeftFace, RightFace, OuterCorners, InnerCorners, EndCaps, Steps, Rim, DepthFade, Review }
+    private enum WallStep { Picture, LeftFace, RightFace, OuterCorners, InnerCorners, EndCaps, Steps, Rim, DepthFade, Bottom, Review }
 
     private static readonly (WallStep step, string title, string help)[] WallSteps =
     {
@@ -483,6 +483,7 @@ public sealed partial class MapEditorScene
         (WallStep.Steps, "Steps", "Staircase edges: check the faces carry on cleanly from step to step."),
         (WallStep.Rim, "Rim", "Optional strip of the picture's top laid over the walkway edge."),
         (WallStep.DepthFade, "Depth & fade", "How deep faces reach and how long a piece is; the fade comes from each floor."),
+        (WallStep.Bottom, "Bottom", "Erase the bottom of the walls by hand, on top of the fade: two cells wide, repeated along every wall on the floor."),
         (WallStep.Review, "Review & save", "Everything together. Save to use it on floors."),
     };
 
@@ -668,7 +669,7 @@ public sealed partial class MapEditorScene
         // Progress: every step, approved ones ticked; click to jump.
         int done = WallSteps.Count(x => w.Approved.Contains(x.step.ToString()));
         ImGui.ProgressBar(done / (float)WallSteps.Length, new Num.Vector2(-1, 6), "");
-        ImGui.BeginChild("steps", new Num.Vector2(0, 5 * ImGui.GetTextLineHeightWithSpacing() + 18), ImGuiChildFlags.Borders);
+        ImGui.BeginChild("steps", new Num.Vector2(0, (WallSteps.Length + 1) / 2 * ImGui.GetTextLineHeightWithSpacing() + 18), ImGuiChildFlags.Borders);
         for (int i = 0; i < WallSteps.Length; i++)
         {
             var s = WallSteps[i];
@@ -707,6 +708,7 @@ public sealed partial class MapEditorScene
             WallStep.Steps => StepsStep(),
             WallStep.Rim => RimStep(w),
             WallStep.DepthFade => DepthStep(w),
+            WallStep.Bottom => BottomStep(w),
             _ => ReviewStep(w),
         };
         ImGui.EndChild();
@@ -750,6 +752,7 @@ public sealed partial class MapEditorScene
     private void GoToStep(WallStep step)
     {
         if (_capDraft is not null) EndCapDraft(keep: false);
+        if (BottomErasing) StopBottomErase(keep: false);
         // Wall ends are designed at the wall's full depth: the floor's fade would hide the lower cells.
         bool showFade = step != WallStep.EndCaps;
         bool rebuild = showFade != _showFloorFade;
@@ -1009,6 +1012,7 @@ public sealed partial class MapEditorScene
 
     private void CloseWallEditor()
     {
+        if (BottomErasing) StopBottomErase(keep: false);
         _wall = null;
         _previewTile = null;
         Services.TileVisuals.WallOverride = null;
@@ -1021,6 +1025,7 @@ public sealed partial class MapEditorScene
     {
         if (!InBuilderPreview) return false;
         if (_capDraft is not null && CapDrawing) CapDrawInput(input);
+        if (_wallStep == WallStep.Bottom && BottomErasing) BottomEraseInput(input);
         if (input.KeyPressed(Microsoft.Xna.Framework.Input.Keys.H) && !input.KeyboardCapturedByUi) _previewHelpers = !_previewHelpers;
         return true;
     }
@@ -1034,6 +1039,7 @@ public sealed partial class MapEditorScene
         _queue.Flush(batch);
         var d = s.Draw;
         if (_capDraft is not null) DrawCapOverlay(batch);
+        if (_wallStep == WallStep.Bottom) DrawBottomOverlay(batch);
         if (!_previewHelpers) return;
         batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend);
         if (_previewHelpers)

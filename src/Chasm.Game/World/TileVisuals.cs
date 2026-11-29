@@ -548,7 +548,8 @@ public sealed class TileVisuals : IDisposable
     }
 
     /// <summary>One copy of a texture bent onto the screen by <paramref name="map"/> ((u, v) of the picture, 0..1, to screen), as a fine mesh.</summary>
-    public void DrawMesh(Texture2D tex, Func<float, float, System.Numerics.Vector2> map, string tintHex, bool flipX, bool flipY, float opacity = 1f, Rectangle? into = null)
+    public void DrawMesh(Texture2D tex, Func<float, float, System.Numerics.Vector2> map, string tintHex, bool flipX, bool flipY, float opacity = 1f, Rectangle? into = null,
+        float texU0 = 0f, float texU1 = 1f)
     {
         var tint = TileRenderer.ParseColor(tintHex, Color.White) * opacity;
         int n = WarpGrid;
@@ -570,7 +571,7 @@ public sealed class TileVisuals : IDisposable
             {
                 float u = x / (float)n, v = y / (float)n;
                 var p = map(u, v);
-                float tu = flipX ? 1 - u : u, tv = flipY ? 1 - v : v;
+                float tu = texU0 + (flipX ? 1 - u : u) * (texU1 - texU0), tv = flipY ? 1 - v : v;
                 _warpVerts[y * (n + 1) + x] = new VertexPositionColorTexture(new Vector3(p.X, p.Y, 0), tint, new Vector2(tu, tv));
             }
         _warpEffect ??= new BasicEffect(_device) { TextureEnabled = true, VertexColorEnabled = true, LightingEnabled = false };

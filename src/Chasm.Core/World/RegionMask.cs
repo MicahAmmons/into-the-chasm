@@ -234,6 +234,38 @@ public static class RegionMask
 
             float Depth(int y) { float gy = area.Y + y + 0.5f; return f.Lower ? gy - e : e - gy; }
         }
+        if (!string.IsNullOrEmpty(f.Pattern) && loadStencil?.Invoke(f.Pattern) is { } pat) ApplyPatternIn(area, a, edge, f, pat);
+    }
+
+    /// <summary>
+    /// The hand-erased bottom: its picture repeats every <see cref="EdgeFade.PatternWidth"/> px along
+    /// the wall (fixed to the world, so walls line up) and hangs from one cell above the fade's
+    /// start; below the picture its last row carries on. A slanted wall's pixels take the pattern
+    /// from up their lean, like the fade's bottom shapes.
+    /// </summary>
+    public static void ApplyPatternIn(MaskArea area, float[] a, float[] edge, EdgeFade f, StencilImage pat)
+    {
+        float top = (f.StartCells - EdgeFade.PatternLeadCells) * EdgeFade.CellPx / 2;   // half-res px below the edge
+        float height = pat.Height;                                                   // the picture is half-res too
+        for (int x = 0; x < area.W; x++)
+        {
+            float e = edge[x];
+            if (float.IsNaN(e)) continue;
+            float sx = (area.X + x) * 2 + 1;
+            for (int y = 0; y < area.H; y++)
+            {
+                int i = y * area.W + x;
+                if (a[i] <= 0) continue;
+                float gy = area.Y + y + 0.5f;
+                float depth = f.Lower ? gy - e : e - gy;
+                float v = (depth - top) / height;
+                if (v < 0) continue;
+                float ux = sx - f.Lean * (f.Lower ? depth : -depth) * 2;
+                float u = ux / EdgeFade.PatternWidth;
+                u -= MathF.Floor(u);
+                a[i] *= pat.Sample(u, Math.Min(v, 1f));
+            }
+        }
     }
 
     /// <summary>Where a bottom shape's strip ends, measured from the wall's edge (half-res px).</summary>

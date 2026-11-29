@@ -71,8 +71,14 @@ public sealed class WallFade
     public string HazeColor { get; set; } = "#a8acbc";
     /// <summary>Walls: shapes for the bottom (first = default; empty = a smooth fade). See <see cref="BottomEdgeVariant"/>.</summary>
     public List<BottomEdgeVariant> BottomEdges { get; set; } = new();
+    /// <summary>
+    /// The bottom, erased by hand (a mask picture, opaque = kept): 2 cells (128 px) wide, repeated
+    /// along every wall using this fade, from one cell above the fade's start downward (see
+    /// <see cref="EdgeFade.PatternLeadCells"/>). It multiplies the fade. Empty = just the fade.
+    /// </summary>
+    [Texture] public string BottomPattern { get; set; } = "";
 
-    public EdgeFade ToEdge(bool lower) => new(lower, Start, Length, Angle, Curve, Haze, HazeColor);
+    public EdgeFade ToEdge(bool lower) => new(lower, Start, Length, Angle, Curve, Haze, HazeColor) { Pattern = BottomPattern };
 }
 
 /// <summary>Where a placed prefab sits and how its region fades.</summary>
