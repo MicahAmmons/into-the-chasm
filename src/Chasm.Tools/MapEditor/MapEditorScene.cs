@@ -133,7 +133,46 @@ public sealed partial class MapEditorScene : Scene
                         }
                         PushDrawToRows();
                     }
+                    if (parts.Contains("capcutall") && _drawCells is not null)
+                    {
+                        foreach (var c in _drawCells) { Array.Fill(c, 0f); c[0] = 1f; } // all cut but one pixel, so the cells stay masks
+                        PushDrawToRows();
+                    }
                     if (parts.Contains("capsave")) EndCapDraft(keep: true);
+                    if (parts.Contains("capbench") && FocusedEnd()?.Frame is { } bf)
+                    {
+                        var tv = Services.TileVisuals;
+                        tv.Get(_previewTile!, _previewFloor);
+                        long stampT = 0, pushT = 0, bakeT = 0;
+                        BeginStrokeSnapshot();
+                        PushDrawToRows(); tv.Get(_previewTile!, _previewFloor); // the first frame of a stroke
+                        for (int i = 0; i < 10; i++)
+                        {
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            for (int k = 0; k < 6; k++) Stamp(bf, bf.Forward(bf.InnerX + (bf.EndX - bf.InnerX) * 0.5f, (i * 6 + k) * 4f), restore: false);
+                            stampT += sw.ElapsedTicks; sw.Restart();
+                            PushDrawToRows();
+                            pushT += sw.ElapsedTicks; sw.Restart();
+                            tv.Get(_previewTile!, _previewFloor);
+                            bakeT += sw.ElapsedTicks;
+                        }
+                        EndStrokeSnapshot();
+                        var swEnd = System.Diagnostics.Stopwatch.StartNew(); PushDrawToRows(); tv.Get(_previewTile!, _previewFloor);
+                        Console.WriteLine($"[capbench] letting go (every end catches up): {swEnd.Elapsed.TotalMilliseconds:0.0} ms");
+                        tv.WallsTicks = 0; tv.MaskTicks = 0;
+                        BeginStrokeSnapshot();
+                        long tot = 0; int renders = 0;
+                        for (int i = 0; i < 10; i++)
+                        {
+                            for (int kk = 0; kk < 6; kk++) Stamp(bf, bf.Forward(bf.InnerX + (bf.EndX - bf.InnerX) * 0.3f, (i * 6 + kk) * 4f), restore: false);
+                            PushDrawToRows();
+                            var sw2 = System.Diagnostics.Stopwatch.StartNew(); tv.Get(_previewTile!, _previewFloor); tot += sw2.ElapsedTicks; renders += tv.RendersThisBake;
+                        }
+                        EndStrokeSnapshot();
+                        Console.WriteLine($"[capbench] bake {Chasm.Game.World.TileVisuals.TicksToMs(tot) / 10:0.0} ms = walls {Chasm.Game.World.TileVisuals.TicksToMs(tv.WallsTicks) / 10:0.0} + masks {Chasm.Game.World.TileVisuals.TicksToMs(tv.MaskTicks) / 10:0.0} ms + rest; {renders / 10.0:0.0} pieces redrawn per bake");
+                        double ms(long t) => t * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 10;
+                        Console.WriteLine($"[capbench] per update: 6 dabs {ms(stampT):0.0} ms, push {ms(pushT):0.0} ms, bake {ms(bakeT):0.0} ms; ends showing the draft: {CapDraftEnds().Count}");
+                    }
                 }
                 // nowarp / slant=<x> / recede=<k>: try a wall without its warp, or with slant and recede (in memory only).
                 if (parts.Contains("nowarp")) { _wall!.Warp = null; PreviewChanged(); }
@@ -509,7 +548,7 @@ public sealed partial class MapEditorScene : Scene
                 Console.WriteLine($"[bench] average bake {Chasm.Game.World.TileVisuals.TicksToMs(_benchTotal) / 30:0.0} ms  (walls {Chasm.Game.World.TileVisuals.TicksToMs(tv.WallsTicks) / 30:0.0} ms, masks {Chasm.Game.World.TileVisuals.TicksToMs(tv.MaskTicks) / 30:0.0} ms), {_benchRedrawn / 30.0:0.0} piece(s) redrawn per bake");
         }
         // Sliders / drags in progress: let the tile bake skip frames so the editor stays smooth.
-        Services.TileVisuals.LiveEditing = ImGui.IsAnyItemActive() || (_dragMode is not null) || _nudgeDragging || _sheetHandle >= 0 || _prefabHandle >= 0;
+        Services.TileVisuals.LiveEditing = ImGui.IsAnyItemActive() || (_dragMode is not null) || _nudgeDragging || _sheetHandle >= 0 || _prefabHandle >= 0 || _lastStroke is not null;
         MaybeCommitSnapshot();
         UpdateRecovery(dt);
     }

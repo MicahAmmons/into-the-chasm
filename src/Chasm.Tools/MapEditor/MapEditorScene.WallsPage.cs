@@ -642,9 +642,14 @@ public sealed partial class MapEditorScene
         {
             // Left to right across the preview: all the variant being edited, or 1, 2, 3... to compare.
             int k = 0;
+            // Mid-stroke while drawing an end: only the end being drawn on shows the live drawing;
+            // the others hold a snapshot from the stroke's start (redrawing them all was the lag).
+            var focus = _capSnapshot is not null ? FocusedEnd() : null;
+            int snapshot = _capSnapshot is null ? -1 : w.EndCapVariants.IndexOf(_capSnapshot);
             foreach (var j in _previewJunctions.Where(j => j.Part == pt && j.Wall == w).OrderBy(j => j.Point.X))
             {
                 int index = _compareVariants && j.Count > 0 ? k++ % j.Count : _variantTab;
+                if (snapshot >= 0 && focus is not null && !(j.Cell.Equals(focus.Cell) && j.EndOnRight == focus.EndOnRight)) index = snapshot;
                 bool? endSide = pt == WallPart.EndCap ? j.EndOnRight : null;
                 _previewTile.WallVariants.RemoveAll(v => v.Side == (j.Up ? "up" : "down") && v.Part == pt && v.Cell.Equals(j.Cell) && (endSide is null || v.EndOnRight is null || v.EndOnRight == endSide));
                 _previewTile.WallVariants.Add(new TileWallVariant { Side = j.Up ? "up" : "down", Part = pt, Cell = j.Cell, Index = index, EndOnRight = endSide });

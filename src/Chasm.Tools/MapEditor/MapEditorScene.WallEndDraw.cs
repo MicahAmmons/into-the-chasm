@@ -25,6 +25,8 @@ public sealed partial class MapEditorScene
     private float[][]? _drawCells;
     private bool CapDrawing => _drawCells is not null;
     private float _brushSize = 8f;
+    /// <summary>Outline the end's column and its cells while drawing (L toggles).</summary>
+    private bool _showCellLines = true;
     /// <summary>0 = hard edge; 1 = fades from the centre all the way out.</summary>
     private float _brushSoftness;
     private bool _brushRestore;
@@ -36,6 +38,31 @@ public sealed partial class MapEditorScene
     private long _drawSyncedAt;
 
     private const string DrawKeyPrefix = "__draw/";
+
+    /// <summary>
+    /// During a stroke: the drawing as it was when the stroke began, shown on every end but the one
+    /// being drawn on (a temporary entry in the wall's list, removed when the stroke ends).
+    /// </summary>
+    private EndCapVariant? _capSnapshot;
+    private readonly HashSet<string> _snapshotKeys = new();
+
+    private void BeginStrokeSnapshot()
+    {
+        if (_wall is null || _capDraft is null || _capSnapshot is not null) return;
+        _capSnapshot = new EndCapVariant { Name = "__snapshot", Style = EndCapStyle.Stencil, Rows = _capDraft.Rows.Select(Chasm.Core.Serialization.ChasmJson.Clone).ToList() };
+        _snapshotKeys.Clear();
+        foreach (var r in _capSnapshot.Rows) if (r.Stencil.StartsWith(DrawKeyPrefix, StringComparison.Ordinal)) _snapshotKeys.Add(r.Stencil);
+        _wall.EndCapVariants.Add(_capSnapshot);
+    }
+
+    private void EndStrokeSnapshot()
+    {
+        if (_capSnapshot is null) return;
+        _wall?.EndCapVariants.Remove(_capSnapshot);
+        _capSnapshot = null;
+        foreach (var k in _snapshotKeys) if (!_drawKeys.Contains(k)) Services.TileVisuals.DropStencil(k);
+        _snapshotKeys.Clear();
+    }
 
     /// <summary>Starts drawing on the draft: the grids start from what its cells show now.</summary>
     private void StartCapDrawing(EndCapVariant d)
@@ -53,6 +80,7 @@ public sealed partial class MapEditorScene
     private void StopCapDrawing()
     {
         if (_drawCells is null) return;
+        EndStrokeSnapshot();
         if (_drawDirty) PushDrawToRows();
         _drawCells = null;
         _lastStroke = null;
@@ -106,7 +134,7 @@ public sealed partial class MapEditorScene
             row.Mode = EndCapRowMode.Stencil;
             row.Stencil = key;
         }
-        foreach (var k in old) Services.TileVisuals.DropStencil(k);
+        foreach (var k in old) if (!_snapshotKeys.Contains(k)) Services.TileVisuals.DropStencil(k);
         _drawDirty = false;
         _drawSyncedAt = Environment.TickCount64;
         PreviewChanged();
@@ -122,6 +150,7 @@ public sealed partial class MapEditorScene
     private void CapDrawInput(InputState input)
     {
         if (_drawCells is null || FocusedEnd()?.Frame is not { } frame) return;
+        if (input.KeyPressed(Microsoft.Xna.Framework.Input.Keys.L) && !input.KeyboardCapturedByUi) _showCellLines = !_showCellLines;
         bool left = input.LeftHeld, right = input.RightHeld;
         if ((left || right) && input.MouseInCanvas)
         {
@@ -130,6 +159,7 @@ public sealed partial class MapEditorScene
             {
                 _drawUndo.Add(_drawCells.Select(c => (float[])c.Clone()).ToArray());
                 if (_drawUndo.Count > 40) _drawUndo.RemoveAt(0);
+                BeginStrokeSnapshot();
             }
             bool restore = _brushRestore ^ right;
             var from = _lastStroke ?? p;
@@ -139,9 +169,9 @@ public sealed partial class MapEditorScene
             _lastStroke = p;
             _drawDirty = true;
         }
-        else if (_lastStroke is not null) { _lastStroke = null; PushDrawToRows(); }
+        else if (_lastStroke is not null) { _lastStroke = null; EndStrokeSnapshot(); PushDrawToRows(); }
         // While a stroke goes on, refresh the preview a few times a second.
-        if (_drawDirty && Environment.TickCount64 - _drawSyncedAt > 90) PushDrawToRows();
+        if (_drawDirty && Environment.TickCount64 - _drawSyncedAt > 120) PushDrawToRows();
     }
 
     /// <summary>One brush dab: every mask pixel whose spot on screen is under the brush, in whichever slice it is.</summary>
@@ -187,6 +217,8 @@ public sealed partial class MapEditorScene
         ImGui.SameLine(0, 4);
         if (Ui.ToggleButton("Paint back", _brushRestore, new Num.Vector2(0, 0), "Left mouse puts wall back.")) _brushRestore = true;
         SliderRow("Size", 120, () => _brushSize, v => _brushSize = v, 1, 48, "%.0f px");
+        ImGui.Checkbox("Show cell lines (L)", ref _showCellLines);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("The outline of the end and the lines between its cells. They're only a guide on top of the view (hidden while you draw a stroke).");
         ImGui.TextUnformatted("Edge");
         ImGui.SameLine(120);
         if (Ui.ToggleButton("Hard", _brushSoftness <= 0, new Num.Vector2(0, 0), "A crisp edge.")) _brushSoftness = 0;
@@ -222,18 +254,23 @@ public sealed partial class MapEditorScene
         int slices = Math.Max(1, _drawCells?.Length ?? Math.Min(end.Slices, Math.Max(1, _wall!.Depth)));
         var col = CapDrawing ? new Color(255, 200, 80) : new Color(255, 255, 255, 120);
         batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend);
-        for (int i = 0; i < slices; i++)
+        // The column's outline (and faint lines between its cells), hidden mid-stroke so it never
+        // sits on top of what you're drawing. Thin slanted lines break up into dots on screen.
+        if (_showCellLines && _lastStroke is null)
         {
-            var a = frame.Forward(frame.InnerX, i * EndStencil.Size);
-            var b = frame.Forward(frame.EndX, i * EndStencil.Size);
-            var c = frame.Forward(frame.EndX, (i + 1) * EndStencil.Size);
-            var e = frame.Forward(frame.InnerX, (i + 1) * EndStencil.Size);
-            d.Line(batch, V(a), V(b), col, 1.5f * px);
-            d.Line(batch, V(b), V(c), col, 1.5f * px);
-            d.Line(batch, V(c), V(e), col, 1.5f * px);
-            d.Line(batch, V(e), V(a), col, 1.5f * px);
-            var mid = frame.Forward((frame.InnerX + frame.EndX) / 2, (i + 0.5f) * EndStencil.Size);
-            d.TextShadowed(batch, $"{i + 1}", V(mid) - new Vector2(4, 8) * px, col, 14 * px, bold: true);
+            float total = slices * EndStencil.Size;
+            var top0 = frame.Forward(frame.InnerX, 0); var top1 = frame.Forward(frame.EndX, 0);
+            var bot1 = frame.Forward(frame.EndX, total); var bot0 = frame.Forward(frame.InnerX, total);
+            d.Line(batch, V(top0), V(top1), col, 2f * px);
+            d.Line(batch, V(top1), V(bot1), col, 2f * px);
+            d.Line(batch, V(bot1), V(bot0), col, 2f * px);
+            d.Line(batch, V(bot0), V(top0), col, 2f * px);
+            for (int i = 0; i < slices; i++)
+            {
+                if (i > 0) d.Line(batch, V(frame.Forward(frame.InnerX, i * EndStencil.Size)), V(frame.Forward(frame.EndX, i * EndStencil.Size)), col * 0.35f, 2f * px);
+                var mid = frame.Forward(frame.InnerX + (frame.EndX - frame.InnerX) * 0.15f, (i + 0.5f) * EndStencil.Size);
+                d.TextShadowed(batch, $"{i + 1}", V(mid) - new Vector2(4, 8) * px, col * 0.8f, 12 * px, bold: true);
+            }
         }
         if (CapDrawing && Services.Input.MouseInCanvas)
         {
