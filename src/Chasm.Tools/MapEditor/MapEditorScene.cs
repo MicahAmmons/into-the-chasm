@@ -171,6 +171,7 @@ public sealed partial class MapEditorScene : Scene
 
     private void NewTile()
     {
+        _newRecoveryKey = "new_" + Guid.NewGuid().ToString("N")[..8];
         var t = new TileDef { Id = "", Name = "New tile", Floor = null, BackgroundColor = "#ffffff" };
         foreach (var c in IsoGrid.AllCells) t.Walkable[c] = false;
         t.CommitWalkable();
@@ -215,13 +216,31 @@ public sealed partial class MapEditorScene : Scene
         return "sketch_" + Services.Defs.SuggestId(typeof(TileDef), string.IsNullOrWhiteSpace(t.Name) ? "tile" : t.Name);
     }
 
+    /// <summary>Why the last Save didn't go through (shown in a popup until dismissed).</summary>
+    private string? _saveError;
+
     private bool Save()
     {
         if (_tile is null) return false;
         string id = ProposedId();
-        if (_isNewTile && Services.Defs.Exists(typeof(TileDef), id)) { Status($"A tile with id '{id}' already exists. Change the name or X/Y."); return false; }
-        if (CoordinateClash(_tile.Floor, _tile.X, _tile.Y) is { } clash) { Status($"{clash.Id} already sits at those coordinates."); return false; }
-        _tile.Id = id;
+        if (_isNewTile && Services.Defs.Exists(typeof(TileDef), id)) return SaveFailed($"A tile with the id '{id}' already exists.\nChange the tile's name or its X / Y on the floor map, then save again.");
+        if (CoordinateClash(_tile.Floor, _tile.X, _tile.Y) is { } clash) return SaveFailed($"'{clash.DisplayName}' ({clash.Id}) already sits at floor {_tile.Floor} ({_tile.X},{_tile.Y}).\nPick another X / Y, then save again.");
+        try { SaveNow(id); }
+        catch (Exception e) { return SaveFailed($"Couldn't write the file:\n{e.Message}"); }
+        return true;
+    }
+
+    private bool SaveFailed(string why)
+    {
+        _saveError = why;
+        Status("Not saved - see the message.");
+        return false;
+    }
+
+    private void SaveNow(string id)
+    {
+        string oldRecovery = RecoveryKey;
+        _tile!.Id = id;
         _tile.CommitWalkable();
         if (_floor is not null && FloorDirty)
         {
@@ -233,9 +252,26 @@ public sealed partial class MapEditorScene : Scene
         Services.Defs.Save(ChasmJson.Clone(_tile));
         _savedTileJson = TileJson();
         _isNewTile = false;
+        // Saved: its recovery copies are out of date (it's on the Open list now).
+        EditorRecovery.DeleteKey(oldRecovery);
+        EditorRecovery.DeleteKey(id);
+        _recoveries = null;
         var problems = ContentValidator.Validate(_tile, Services.Defs);
-        Status(problems.Count == 0 ? $"Saved {id}." : $"Saved {id} ({problems.Count} warning(s): {problems[0]})");
-        return true;
+        string where = _floor is null ? "as a sketch" : $"on floor {_floor.Number} ({_floor.DisplayName})";
+        Status(problems.Count == 0 ? $"Saved '{_tile.DisplayName}' {where} as {id}." : $"Saved {id} {where} ({problems.Count} warning(s): {problems[0]})");
+    }
+
+    /// <summary>Puts the tile on its floor's map at the first free X / Y near 0,0.</summary>
+    private void PlaceOnFreeSpot()
+    {
+        var t = _tile!;
+        if (t.Floor is null) return;
+        t.X = null; t.Y = null;
+        for (int r = 0; r < 50 && t.X is null; r++)
+            for (int y = -r; y <= r && t.X is null; y++)
+                for (int x = -r; x <= r && t.X is null; x++)
+                    if (CoordinateClash(t.Floor, x, y) is null) { t.X = x; t.Y = y; }
+        Edited();
     }
 
     private TileDef? CoordinateClash(int? floor, int? x, int? y)
@@ -299,7 +335,10 @@ public sealed partial class MapEditorScene : Scene
     private bool _recoveryDue;
     private float _recoveryTimer;
 
-    private string RecoveryKey => _isNewTile ? "new_" + (string.IsNullOrWhiteSpace(_tile!.Name) ? "tile" : _tile.Name) : _tile!.Id;
+    /// <summary>A new tile's recovery file name: fixed for the session (renaming the tile used to start a new file per keystroke).</summary>
+    private string _newRecoveryKey = "new_" + Guid.NewGuid().ToString("N")[..8];
+
+    private string RecoveryKey => _isNewTile ? _newRecoveryKey : _tile!.Id;
 
     private void UpdateRecovery(float dt)
     {
@@ -313,13 +352,15 @@ public sealed partial class MapEditorScene : Scene
         if (_tile is null || _history.Count == 0) return;
         _recoveryDue = false;
         _recoveryTimer = 2f;
-        string title = $"{(string.IsNullOrWhiteSpace(_tile.Name) ? "Untitled" : _tile.Name)}  [{(_isNewTile ? "new" : _tile.Id)}]";
+        string where = _floor is null ? "sketch" : $"floor {_floor.Number}";
+        string title = $"{(string.IsNullOrWhiteSpace(_tile.Name) ? "Untitled" : _tile.Name)}  [{(_isNewTile ? "new, not saved" : _tile.Id)}, {where}]";
         EditorRecovery.Write(RecoveryKey, title, _history[_historyIndex]);
     }
 
     private void Recover(EditorRecovery.Entry entry)
     {
         var json = EditorRecovery.Read(entry);
+        _newRecoveryKey = Path.GetFileNameWithoutExtension(entry.Path);
         var snap = json is null ? null : ChasmJson.Deserialize<Snapshot>(json);
         if (snap is null) { Status("That recovery file couldn't be read."); return; }
         _tile = snap.Tile;
@@ -406,9 +447,16 @@ public sealed partial class MapEditorScene : Scene
         ToolContext.Wizards.Draw();
         Popups();
 
-        if (ctrl && input.KeyPressed(Keys.S)) Save();
-        if (ctrl && input.KeyPressed(Keys.Z)) Undo();
-        if (ctrl && (input.KeyPressed(Keys.Y) || (input.KeyHeld(Keys.LeftShift) && input.KeyPressed(Keys.Z)))) Redo();
+        // Read through ImGui: the game's input ignores keys while a panel has keyboard focus, which
+        // swallowed Ctrl+S right after typing a name. Save always works; undo / redo leave a text
+        // box's own Ctrl+Z alone.
+        var io = ImGui.GetIO();
+        if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.S, false)) Save();
+        if (io.KeyCtrl && !io.WantTextInput)
+        {
+            if (ImGui.IsKeyPressed(ImGuiKey.Y, false) || (io.KeyShift && ImGui.IsKeyPressed(ImGuiKey.Z, false))) Redo();
+            else if (ImGui.IsKeyPressed(ImGuiKey.Z, false)) Undo();
+        }
 
         UpdateView(input, ctrl, dt);
         UpdateHover(input);
@@ -488,7 +536,7 @@ public sealed partial class MapEditorScene : Scene
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##search", "search by name or id...", ref _openSearch, 80);
         ImGui.BeginChild("list", new Num.Vector2(0, 0), ImGuiChildFlags.Borders);
-        TileList(t => Open(t), _openSearch);
+        TileList(t => Open(t), _openSearch, newOnFloor: f => { NewTile(); SetFloor(f); PlaceOnFreeSpot(); Status($"New tile on floor {f.Number} ({f.DisplayName}). Name it, paint it, then Save (Ctrl+S)."); });
         ImGui.EndChild();
         ImGui.End();
     }
@@ -515,11 +563,15 @@ public sealed partial class MapEditorScene : Scene
         ImGui.PopStyleVar(2);
     }
 
-    /// <summary>All tiles grouped by floor (sketches last).</summary>
-    private void TileList(Action<TileDef> chosen, string search, string? exclude = null)
+    /// <summary>
+    /// All tiles grouped by floor (sketches last). Every saved floor is listed, even with no tiles
+    /// yet; with <paramref name="newOnFloor"/> each floor offers "+ New tile here".
+    /// </summary>
+    private void TileList(Action<TileDef> chosen, string search, string? exclude = null, Action<FloorDef>? newOnFloor = null)
     {
         var all = Services.Defs.All<TileDef>().ToList();
-        TileGroups(all.Where(t => !t.Archived), chosen, search, exclude);
+        var floors = Services.Defs.All<FloorDef>().ToList();
+        TileGroups(all.Where(t => !t.Archived), floors.Where(f => !f.Archived), chosen, search, exclude, newOnFloor);
         var archived = all.Where(t => t.Archived).ToList();
         if (archived.Count == 0) return;
         ImGui.Spacing();
@@ -527,30 +579,52 @@ public sealed partial class MapEditorScene : Scene
         if (search.Length > 0) ImGui.SetNextItemOpen(true);
         if (ImGui.TreeNode($"Archive (original game)  -  {archived.Count} tile(s)###archive"))
         {
-            TileGroups(archived, chosen, search, exclude);
+            TileGroups(archived, floors.Where(f => f.Archived), chosen, search, exclude, null);
             ImGui.TreePop();
         }
     }
 
-    private void TileGroups(IEnumerable<TileDef> tiles, Action<TileDef> chosen, string search, string? exclude)
+    private void TileGroups(IEnumerable<TileDef> tiles, IEnumerable<FloorDef> floors, Action<TileDef> chosen, string search, string? exclude, Action<FloorDef>? newOnFloor)
     {
-        foreach (var group in tiles.GroupBy(t => t.Floor).OrderBy(g => g.Key is null ? int.MaxValue : g.Key))
+        var tileList = tiles.ToList();
+        bool searching = search.Length > 0;
+        bool Matches(TileDef t) => !searching || t.Id.Contains(search, StringComparison.OrdinalIgnoreCase) || t.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase);
+        var floorList = floors.OrderBy(f => f.Number).ToList();
+        var numbers = floorList.Select(f => f.Number).Concat(tileList.Where(t => t.Floor is not null).Select(t => t.Floor!.Value)).Distinct().OrderBy(n => n);
+        foreach (int n in numbers)
         {
-            ImGui.TextDisabled(group.Key is int f ? $"Floor {f}" : "Sketches (no floor)");
-            foreach (var t in group.OrderBy(t => t.Y).ThenBy(t => t.X))
+            var floor = floorList.FirstOrDefault(f => f.Number == n);
+            var onIt = tileList.Where(t => t.Floor == n).Where(Matches).OrderBy(t => t.Y).ThenBy(t => t.X).ToList();
+            bool floorMatches = searching && floor is not null && floor.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase);
+            if (searching && onIt.Count == 0 && !floorMatches) continue;
+            ImGui.PushID("floor" + n);
+            ImGui.TextDisabled(floor is null ? $"Floor {n}  (floor file missing)" : $"Floor {n}: {floor.DisplayName}");
+            if (newOnFloor is not null && floor is not null)
             {
-                if (t.Id == exclude) continue;
-                if (search.Length > 0 && !t.Id.Contains(search, StringComparison.OrdinalIgnoreCase) && !t.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase)) continue;
-                string pos = t.X is int x && t.Y is int y ? $"({x},{y})" : "";
-                if (ImGui.Selectable($"   {t.DisplayName}  {pos}##{t.Id}")) chosen(t);
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{t.Id}\nRight-click for more");
-                if (ImGui.BeginPopupContextItem($"ctx_{t.Id}"))
-                {
-                    if (ImGui.MenuItem("Open")) chosen(t);
-                    if (ImGui.MenuItem("Delete...")) AskDelete(t);
-                    ImGui.EndPopup();
-                }
+                ImGui.SameLine();
+                if (ImGui.SmallButton("+ New tile here")) newOnFloor(floor);
             }
+            if (onIt.Count == 0) ImGui.TextDisabled("     no tiles yet");
+            foreach (var t in onIt) TileRow(t, chosen, exclude);
+            ImGui.PopID();
+        }
+        var sketches = tileList.Where(t => t.Floor is null).Where(Matches).OrderBy(t => t.DisplayName).ToList();
+        if (sketches.Count == 0) return;
+        ImGui.TextDisabled("Sketches (no floor)");
+        foreach (var t in sketches) TileRow(t, chosen, exclude);
+    }
+
+    private void TileRow(TileDef t, Action<TileDef> chosen, string? exclude)
+    {
+        if (t.Id == exclude) return;
+        string pos = t.X is int x && t.Y is int y ? $"({x},{y})" : "";
+        if (ImGui.Selectable($"   {t.DisplayName}  {pos}##{t.Id}")) chosen(t);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{t.Id}\nRight-click for more");
+        if (ImGui.BeginPopupContextItem($"ctx_{t.Id}"))
+        {
+            if (ImGui.MenuItem("Open")) chosen(t);
+            if (ImGui.MenuItem("Delete...")) AskDelete(t);
+            ImGui.EndPopup();
         }
     }
 
@@ -579,6 +653,18 @@ public sealed partial class MapEditorScene : Scene
         ImGui.EndMenu();
     }
 
+    private void SaveErrorPopup()
+    {
+        if (_saveError is not null && !ImGui.IsPopupOpen("Not saved")) ImGui.OpenPopup("Not saved");
+        CenterNextWindow();
+        if (!ImGui.BeginPopupModal("Not saved", ImGuiWindowFlags.AlwaysAutoResize)) return;
+        Ui.Colored(Ui.Warn, "The tile was NOT saved.");
+        ImGui.TextUnformatted(_saveError ?? "");
+        Ui.Hint("Your work is still here (and in Recover recent work), nothing is lost.");
+        if (Ui.AccentButton("OK", new Num.Vector2(120, 0))) { _saveError = null; ImGui.CloseCurrentPopup(); }
+        ImGui.EndPopup();
+    }
+
     private void Popups()
     {
         NewFloorPopup();
@@ -587,6 +673,7 @@ public sealed partial class MapEditorScene : Scene
         DeletePrefabPopup();
         DeleteWallPopup();
         DeleteFloorPopup();
+        SaveErrorPopup();
         if (_askUnsaved) { ImGui.OpenPopup("Unsaved changes"); _askUnsaved = false; }
         if (!ImGui.BeginPopupModal("Unsaved changes", ImGuiWindowFlags.AlwaysAutoResize)) return;
         ImGui.Text("This tile (or its floor) has unsaved changes.");

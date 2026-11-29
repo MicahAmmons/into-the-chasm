@@ -5,7 +5,8 @@ namespace Chasm.Tools.MapEditor;
 /// is written to AppData/IntoTheChasm/editor-recovery/ every couple of seconds, saved or not.
 /// The start dialog lists these so you can always grab your most recent work again.
 ///
-/// One file per tile (new, unsaved tiles are keyed by their name). The newest 12 are kept.
+/// One file per tile (new, unsaved tiles get a key of their own for the session). Saving a tile
+/// removes its copies. The newest 12 are kept.
 /// </summary>
 public static class EditorRecovery
 {
@@ -60,6 +61,18 @@ public static class EditorRecovery
             return nl < 0 ? null : text[(nl + 1)..];
         }
         catch (IOException) { return null; }
+    }
+
+    /// <summary>Removes the recovery file for a key (if any), e.g. once that tile is saved.</summary>
+    public static void DeleteKey(string key)
+    {
+        try
+        {
+            string safe = string.Concat(key.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+            string path = System.IO.Path.Combine(Folder, safe + ".json");
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (IOException) { }
     }
 
     public static void Delete(Entry entry)
