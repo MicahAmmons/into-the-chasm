@@ -68,18 +68,9 @@
       "Fade": {
         "Start": 1,
         "Length": 1.5,
-        "Angle": "Auto"
-      },
-      "BottomEdges": [
-        {
-          "Name": "Bottom 1",
-          "Stencil": "stencils/bottom edges/wavy.png",
-          "Offset": 0,
-          "Height": 45,
-          "Repeat": 150,
-          "FlipX": false
-        }
-      ]
+        "Angle": "Auto",
+        "BottomEdges": []
+      }
     }
   ],
   "WallsUp": [],

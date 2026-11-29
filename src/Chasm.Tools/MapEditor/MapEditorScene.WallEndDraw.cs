@@ -150,6 +150,7 @@ public sealed partial class MapEditorScene
     private void CapDrawInput(InputState input)
     {
         if (_drawCells is null || FocusedEnd()?.Frame is not { } frame) return;
+        if (_devHoldStroke) return; // dev screenshots: keep a scripted stroke "mid-air"
         if (input.KeyPressed(Microsoft.Xna.Framework.Input.Keys.L) && !input.KeyboardCapturedByUi) _showCellLines = !_showCellLines;
         bool left = input.LeftHeld, right = input.RightHeld;
         if ((left || right) && input.MouseInCanvas)
@@ -159,7 +160,6 @@ public sealed partial class MapEditorScene
             {
                 _drawUndo.Add(_drawCells.Select(c => (float[])c.Clone()).ToArray());
                 if (_drawUndo.Count > 40) _drawUndo.RemoveAt(0);
-                BeginStrokeSnapshot();
             }
             bool restore = _brushRestore ^ right;
             var from = _lastStroke ?? p;
@@ -168,10 +168,11 @@ public sealed partial class MapEditorScene
             for (int i = 1; i <= steps || (i == 1 && dist == 0); i++) Stamp(frame, Vector2.Lerp(from, p, i / (float)steps), restore);
             _lastStroke = p;
             _drawDirty = true;
+            _strokeOverlayDirty = true;
         }
-        else if (_lastStroke is not null) { _lastStroke = null; EndStrokeSnapshot(); PushDrawToRows(); }
-        // While a stroke goes on, refresh the preview a few times a second.
-        if (_drawDirty && Environment.TickCount64 - _drawSyncedAt > 120) PushDrawToRows();
+        // The wall itself is only redrawn when you let go: mid-stroke, the stroke shows as a cheap
+        // overlay (DrawStrokeOverlay). Rebuilding the wall's masks while drawing was the lag.
+        else if (_lastStroke is not null) { _lastStroke = null; PushDrawToRows(); }
     }
 
     /// <summary>One brush dab: every mask pixel whose spot on screen is under the brush, in whichever slice it is.</summary>
@@ -246,9 +247,58 @@ public sealed partial class MapEditorScene
     }
 
     /// <summary>The end's slices outlined (and numbered), plus the brush, over the preview.</summary>
+    private Texture2D[]? _strokeTex;
+    private Color[]? _strokePx;
+    private bool _strokeOverlayDirty;
+    private bool _devHoldStroke;
+
+    /// <summary>
+    /// Mid-stroke: what this stroke changed, laid over the end (red = cut away, green = painted
+    /// back), one small texture per cell, warped onto the end like its masks. Nearly free to update.
+    /// </summary>
+    private void DrawStrokeOverlay(EndStencil frame)
+    {
+        if (_lastStroke is null || _drawCells is null || _drawUndo.Count == 0) return;
+        var start = _drawUndo[^1];
+        int n = _drawCells.Length;
+        if (_strokeTex is null || _strokeTex.Length != n)
+        {
+            if (_strokeTex is not null) foreach (var t in _strokeTex) t.Dispose();
+            _strokeTex = Enumerable.Range(0, n).Select(_ => new Texture2D(Services.Graphics, DrawRes, DrawRes)).ToArray();
+            _strokeOverlayDirty = true;
+        }
+        _strokePx ??= new Color[DrawRes * DrawRes];
+        if (_strokeOverlayDirty)
+        {
+            for (int r = 0; r < n; r++)
+            {
+                var now = _drawCells[r];
+                var was = r < start.Length ? start[r] : now;
+                for (int k = 0; k < _strokePx.Length; k++)
+                {
+                    float delta = now[k] - was[k];
+                    // Premultiplied colour: cut = red, painted back = green.
+                    _strokePx[k] = delta < 0 ? new Color(255, 70, 50) * (-delta * 0.7f) : delta > 0 ? new Color(90, 255, 120) * (delta * 0.6f) : Color.Transparent;
+                }
+                _strokeTex[r].SetData(_strokePx);
+            }
+            _strokeOverlayDirty = false;
+        }
+        for (int r = 0; r < n; r++)
+        {
+            var c = new[]
+            {
+                frame.Forward(frame.InnerX, r * EndStencil.Size), frame.Forward(frame.EndX, r * EndStencil.Size),
+                frame.Forward(frame.EndX, (r + 1) * EndStencil.Size), frame.Forward(frame.InnerX, (r + 1) * EndStencil.Size),
+            };
+            Services.TileVisuals.DrawQuad(_strokeTex[r], c, "#ffffff", false, false);
+        }
+    }
+
     private void DrawCapOverlay(SpriteBatch batch)
     {
         if (_capDraft is null || FocusedEnd() is not { Frame: { } frame } end) return;
+        DrawStrokeOverlay(frame);
         var d = Services.Draw;
         float px = 1f / CanvasScale();
         int slices = Math.Max(1, _drawCells?.Length ?? Math.Min(end.Slices, Math.Max(1, _wall!.Depth)));

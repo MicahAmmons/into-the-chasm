@@ -122,6 +122,8 @@ public sealed partial class MapEditorScene : Scene
                     StartCapDrawing(_capDraft);
                     _brushSize = 14;
                     if (parts.Contains("capsoft")) { _brushSize = 22; _brushSoftness = 0.8f; }
+                    bool midAir = parts.Contains("capmid");
+                    if (midAir) _drawUndo.Add(_drawCells!.Select(c => (float[])c.Clone()).ToArray());
                     if (parts.Contains("capstroke") && FocusedEnd()?.Frame is { } fr)
                     {
                         int n = _drawCells!.Length;
@@ -131,7 +133,8 @@ public sealed partial class MapEditorScene : Scene
                             var pt = fr.Forward(fr.InnerX + (fr.EndX - fr.InnerX) * (0.15f + 0.85f * tt), tt * n * EndStencil.Size);
                             for (float k = 0; k <= 1; k += 0.5f) Stamp(fr, new Vector2(pt.X + (fr.EndX - fr.InnerX) * k * 0.5f, pt.Y), restore: false);
                         }
-                        PushDrawToRows();
+                        if (midAir) { _lastStroke = Vector2.Zero; _strokeOverlayDirty = true; _devHoldStroke = true; }
+                        else PushDrawToRows();
                     }
                     if (parts.Contains("capcutall") && _drawCells is not null)
                     {
