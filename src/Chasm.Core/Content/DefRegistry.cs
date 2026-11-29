@@ -22,12 +22,25 @@ public sealed class DefRegistry
     public IReadOnlyList<string> LoadErrors => _loadErrors;
 
     /// <summary>Every concrete Def type with a [DefFolder], from all registered assemblies.</summary>
-    public static IReadOnlyList<Type> DefTypes =>
-        _defTypes ??= ChasmJson.Assemblies.SelectMany(a => a.GetTypes())
-            .Where(t => !t.IsAbstract && typeof(Def).IsAssignableFrom(t) && t.GetCustomAttribute<DefFolderAttribute>() is not null)
-            .OrderBy(t => t.GetCustomAttribute<DefFolderAttribute>()!.DisplayName)
-            .ToList();
-    private static List<Type>? _defTypes;
+    public static IReadOnlyList<Type> DefTypes
+    {
+        get
+        {
+            // Assemblies is an immutable snapshot; the cache is only valid for the snapshot it was
+            // built from, so a computation racing with RegisterAssembly can't publish stale types.
+            var source = ChasmJson.Assemblies;
+            var cached = _defTypes;
+            if (cached is not null && ReferenceEquals(cached.Source, source)) return cached.Value;
+            var types = source.SelectMany(PolymorphicTypes.SafeTypes)
+                .Where(t => !t.IsAbstract && typeof(Def).IsAssignableFrom(t) && t.GetCustomAttribute<DefFolderAttribute>() is not null)
+                .OrderBy(t => t.GetCustomAttribute<DefFolderAttribute>()!.DisplayName)
+                .ToList()
+                .AsReadOnly();
+            _defTypes = new ChasmJson.Cached<IReadOnlyList<Type>>(source, types);
+            return types;
+        }
+    }
+    private static volatile ChasmJson.Cached<IReadOnlyList<Type>>? _defTypes;
     internal static void ResetTypeCache() => _defTypes = null;
 
     public static DefFolderAttribute FolderOf(Type defType) =>
