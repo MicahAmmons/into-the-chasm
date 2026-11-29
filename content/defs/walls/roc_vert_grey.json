@@ -9,16 +9,7 @@
   "Tint": "#e7c2a0",
   "FlipX": false,
   "FlipY": false,
-  "Warp": {
-    "TopLeftX": 0,
-    "TopLeftY": 0,
-    "TopRightX": 0,
-    "TopRightY": 0,
-    "BottomRightX": -81.823494,
-    "BottomRightY": -0,
-    "BottomLeftX": 81.823494,
-    "BottomLeftY": -0
-  },
+  "Warp": null,
   "Depth": 6,
   "MaxRun": 14,
   "LeftShade": 0.99,
