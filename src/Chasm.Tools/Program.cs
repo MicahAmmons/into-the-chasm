@@ -5,7 +5,7 @@ using Chasm.Game.Scenes;
 using Chasm.Tools.ImGuiHost;
 using Chasm.Tools.Scenes;
 
-// Developer launcher. --mode map|walllab|world|content|combat [--arg <tile id>] jumps straight into a tool.
+// Developer launcher. --mode map|world|content|combat [--arg <tile id>] jumps straight into a tool.
 // --resave: load every content file and write it back in the current format (after format changes).
 if (args.Contains("--resave"))
 {
@@ -60,7 +60,6 @@ using var game = new ChasmGame(options, s =>
     return options.StartMode switch
     {
         "map" => new MapEditorScene(options.StartArgument),
-        "walllab" => new MapEditorScene(lab: true),
         "world" => new WorldSandboxScene(options.StartArgument),
         "content" => new ContentBrowserScene(options.StartArgument),
         "combat" => new CombatSandboxScene(options.StartArgument),

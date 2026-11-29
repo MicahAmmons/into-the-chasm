@@ -43,7 +43,6 @@ public static class ToolContext
             if (ImGui.MenuItem("Launcher")) s.Scenes.ResetTo(new LauncherScene());
             if (ImGui.MenuItem("Content Browser")) s.Scenes.ResetTo(new ContentBrowserScene());
             if (ImGui.MenuItem("Map Editor")) s.Scenes.ResetTo(new MapEditorScene());
-            if (ImGui.MenuItem("Wall Lab")) s.Scenes.ResetTo(new MapEditorScene(lab: true));
             if (ImGui.MenuItem("World Sandbox")) s.Scenes.ResetTo(new WorldSandboxScene(null));
             if (ImGui.MenuItem("Combat Sandbox")) s.Scenes.ResetTo(new CombatSandboxScene(null));
             ImGui.Separator();

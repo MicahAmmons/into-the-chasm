@@ -772,7 +772,23 @@ public sealed partial class MapEditorScene
             if (tc) { _wallTaper = t; w.Warp = MaterialWarp.Taper(t.taper, t.squash, texObj.Width * w.Scale, texObj.Height * w.Scale); changed = true; }
             if (ImGui.Button("Reset warp")) { w.Warp = new MaterialWarp(); _wallTaper = (0, 0); changed = true; }
         }
-        if (_lab) changed |= LabSlantControls(w, label);
+        changed |= SlantControls(w, label);
+        return changed;
+    }
+
+    /// <summary>Slant and recede for the whole picture (Picture step).</summary>
+    private bool SlantControls(WallDef w, float label)
+    {
+        Ui.Section("Slant & recede (optional)");
+        Ui.Hint("Slant leans every vertical line by the same amount, pivoting on the lip, so the whole face runs off on a diagonal (right faces mirror it). Recede makes the bands shorter the further they are from the walkway edge, as if the wall falls away from you. The width never pinches.");
+        bool changed = SliderRow("Slant", label, () => w.Slant, v => w.Slant = v, -1.5f, 1.5f, w.Slant >= 0 ? "%.2f  (down-right)" : "%.2f  (down-left)");
+        changed |= SliderRow("Recede", label, () => w.Recede, v => w.Recede = v, 0f, 4f, w.Recede <= 0 ? "off" : "%.2f");
+        if (w.Recede > 0)
+        {
+            float ratio = (1 + w.Recede) * (1 + w.Recede);
+            Ui.Colored(Ui.Muted, $"Bands nearest the edge are {ratio:0.#}x as tall as the farthest.");
+        }
+        if (ImGui.Button("Reset slant & recede")) { w.Slant = 0; w.Recede = 0; changed = true; }
         return changed;
     }
 
