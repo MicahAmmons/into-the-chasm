@@ -940,7 +940,15 @@ public sealed partial class MapEditorScene
         int depth = Math.Max(1, _wall?.Depth ?? 4);
         while (rows.Count < depth) rows.Add(new EndCapRow());
         _rowTab = Math.Clamp(_rowTab, 0, rows.Count - 1);
-        Ui.Hint("The end is the last 64 px of the wall, in slices 64 px tall: Cell 1 is the top slice (under the walkway). In a mask, left is toward the wall and right is where it stops; left-hand ends mirror it.");
+        Ui.Hint("The end is the last 64 px of the wall, in slices 64 px tall: Cell 1 is the top slice (under the walkway). One design serves both sides: ends on the other side get its mirror image.");
+        // Which side you shape it from: the controls follow what you see on that side.
+        ImGui.TextUnformatted("Work from");
+        ImGui.SameLine(label);
+        if (Ui.ToggleButton("Right-hand ends", !_capFromLeft, new Num.Vector2(0, 0), "Shape it on an end where the wall stops on its right.")) SetCapSide(false);
+        ImGui.SameLine(0, 4);
+        if (Ui.ToggleButton("Left-hand ends", _capFromLeft, new Num.Vector2(0, 0), "Shape it on an end where the wall stops on its left.\nRight-hand ends get the mirror image.")) SetCapSide(true);
+        Ui.Hint(_capFromLeft ? "In a mask: right is toward the wall, left is where it stops." : "In a mask: left is toward the wall, right is where it stops.");
+        float s = _capFromLeft ? -1 : 1;
         for (int i = 0; i < rows.Count; i++)
         {
             if (i > 0) ImGui.SameLine(0, 4);
@@ -953,21 +961,31 @@ public sealed partial class MapEditorScene
         int mode = (int)row.Mode;
         if (ImGui.RadioButton("Keep", mode == 0)) { row.Mode = EndCapRowMode.Keep; rc = true; }
         ImGui.SameLine();
-        if (ImGui.RadioButton("Mask", mode == 1)) { row.Mode = EndCapRowMode.Stencil; if (string.IsNullOrEmpty(row.Stencil)) row.Stencil = "stencils/end caps/taper_1.png"; rc = true; }
+        if (ImGui.RadioButton("Mask", mode == 1) && row.Mode != EndCapRowMode.Stencil)
+        {
+            row.Mode = EndCapRowMode.Stencil;
+            if (string.IsNullOrEmpty(row.Stencil)) row.Stencil = "stencils/end caps/taper_1.png";
+            row.FlipX = _capFromLeft; // shows the way round it looks in the grid, on the side you're working from
+            rc = true;
+        }
         ImGui.SameLine();
         if (ImGui.RadioButton("Hide (draw nothing)", mode == 2)) { row.Mode = EndCapRowMode.Hide; rc = true; }
         if (row.Mode == EndCapRowMode.Stencil)
         {
             string st = row.Stencil;
             if (StencilGrid("stencils/end caps", ref st, 44, 44)) { row.Stencil = st; rc = true; }
-            rc |= SliderRow("Turn", label, () => row.Rotation, x => row.Rotation = x, -180, 180, "%.0f deg");
-            rc |= SliderRow("Move X", label, () => row.OffsetX, x => row.OffsetX = x, -64, 64, "%.0f px");
+            // Stored for right-hand ends; from the left, turn and sideways move are shown mirrored.
+            rc |= SliderRow("Turn", label, () => s * row.Rotation, x => row.Rotation = s * x, -180, 180, "%.0f deg");
+            rc |= SliderRow("Move X", label, () => s * row.OffsetX, x => row.OffsetX = s * x, -64, 64, "%.0f px");
             rc |= SliderRow("Move Y", label, () => row.OffsetY, x => row.OffsetY = x, -64, 64, "%.0f px");
             rc |= SliderRow("Size", label, () => row.Scale, x => row.Scale = x, 0.25f, 3f, "%.2fx");
+            bool fx = row.FlipX ^ _capFromLeft;
+            if (ImGui.Checkbox("Flip X##rfx", ref fx)) { row.FlipX = fx ^ _capFromLeft; rc = true; }
+            ImGui.SameLine();
             bool fy = row.FlipY;
             if (ImGui.Checkbox("Flip Y##rfy", ref fy)) { row.FlipY = fy; rc = true; }
             ImGui.SameLine();
-            if (ImGui.Button("Reset placement")) { row.Rotation = 0; row.OffsetX = 0; row.OffsetY = 0; row.Scale = 1; row.FlipY = false; rc = true; }
+            if (ImGui.Button("Reset placement")) { row.Rotation = 0; row.OffsetX = 0; row.OffsetY = 0; row.Scale = 1; row.FlipY = false; row.FlipX = _capFromLeft; rc = true; }
         }
         return rc;
     }

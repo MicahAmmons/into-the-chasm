@@ -83,6 +83,8 @@ public sealed class EndCapRow
     [Range(-32, 32)] public float OffsetY { get; set; }
     [Range(0.25f, 3)] public float Scale { get; set; } = 1f;
     public bool FlipY { get; set; }
+    /// <summary>The mask mirrored left-right (set when an end is shaped while looking at a left-hand end).</summary>
+    public bool FlipX { get; set; }
 }
 
 /// <summary>
@@ -294,11 +296,11 @@ public enum WallPieceKind { Face, Bevel, Highlight, Shadow, Rim }
 /// toward the walkway. Pixels outside the picture are kept.
 /// </summary>
 public sealed record EndStencil(float InnerX, float EndX, float EdgeY, float Slope, int Row, bool Up, bool Hide, string Stencil,
-    float Rotation = 0, float OffsetX = 0, float OffsetY = 0, float Scale = 1, bool FlipY = false, bool Last = false, float Lean = 0)
+    float Rotation = 0, float OffsetX = 0, float OffsetY = 0, float Scale = 1, bool FlipY = false, bool Last = false, float Lean = 0, bool FlipX = false)
 {
     /// <summary><see cref="Last"/>: the bottom slice of the wall; hiding it also hides the soft spill below.</summary>
     public const float Size = 64f;
-    public string Key => $"{InnerX:0.#},{EndX:0.#},{EdgeY:0.#},{Slope},{Row},{Up}:{(Hide ? "H" : Stencil)}{(FlipY ? "y" : "")}{(Last ? "L" : "")}/{Rotation:0.#},{OffsetX:0.#},{OffsetY:0.#},{Scale:0.##}/l{Lean:0.###}";
+    public string Key => $"{InnerX:0.#},{EndX:0.#},{EdgeY:0.#},{Slope},{Row},{Up}:{(Hide ? "H" : Stencil)}{(FlipY ? "y" : "")}{(FlipX ? "x" : "")}{(Last ? "L" : "")}/{Rotation:0.#},{OffsetX:0.#},{OffsetY:0.#},{Scale:0.##}/l{Lean:0.###}";
 
     /// <summary>Depth below (or above, for walls up) the edge line at screen x.</summary>
     public float Depth(float x, float y) => (Up ? -1 : 1) * (y - (EdgeY + Slope * (x - InnerX)));
@@ -669,7 +671,7 @@ public static class AutoWalls
                         var row = rows[i];
                         if (row.Mode == EndCapRowMode.Keep) continue;
                         piece.Ends.Add(new EndStencil(inner, cx, edgeY, slope, i, up, row.Mode == EndCapRowMode.Hide, row.Stencil,
-                            row.Rotation, row.OffsetX, row.OffsetY, row.Scale, row.FlipY, Last: i == col.Count - 1, Lean: piece.ScreenLean));
+                            row.Rotation, row.OffsetX, row.OffsetY, row.Scale, row.FlipY, Last: i == col.Count - 1, Lean: piece.ScreenLean, FlipX: row.FlipX));
                     }
                 }
             }

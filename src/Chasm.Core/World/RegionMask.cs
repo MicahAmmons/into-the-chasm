@@ -305,6 +305,7 @@ public static class RegionMask
                     float rx = (lx * cos - ly * sin) / scale, ry = (lx * sin + ly * cos) / scale;
                     float su = rx / aw + 0.5f, sv = ry / size + 0.5f;
                     if (e.FlipY) sv = 1 - sv;
+                    if (e.FlipX) su = 1 - su;
                     if (su < 0 || su > 1 || sv < 0 || sv > 1) continue; // outside the mask: keep
                     a[i] *= img!.Sample(su, sv);
                 }

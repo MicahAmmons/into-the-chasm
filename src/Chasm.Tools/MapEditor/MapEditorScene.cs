@@ -113,9 +113,10 @@ public sealed partial class MapEditorScene : Scene
                 if (parts.FirstOrDefault(x => x.StartsWith("step=")) is { } sd && int.TryParse(sd[5..], out int si)) GoToStep((WallStep)si);
                 if (parts.FirstOrDefault(x => x.StartsWith("variant=")) is { } vd && int.TryParse(vd[8..], out int vi)) { _variantTab = vi; PreviewChanged(); }
                 if (parts.Contains("capdraft")) StartCapDraft(_wall!);
+                if (_capDraft is not null && parts.Contains("capleft")) SetCapSide(true);
                 if (_capDraft is not null && parts.Contains("capmask"))
                 {
-                    for (int i = 0; i < 3; i++) _capDraft.Rows.Add(new EndCapRow { Mode = EndCapRowMode.Stencil, Stencil = $"stencils/end caps/taper_{i + 1}.png" });
+                    for (int i = 0; i < 3; i++) _capDraft.Rows.Add(new EndCapRow { Mode = EndCapRowMode.Stencil, Stencil = $"stencils/end caps/taper_{i + 1}.png", FlipX = _capFromLeft });
                     PreviewChanged();
                 }
                 if (_capDraft is not null && parts.FirstOrDefault(x => x.StartsWith("capend=")) is { } ce && int.TryParse(ce[7..], out int cei)) { _capFocus = cei; FocusCapEnd(); }

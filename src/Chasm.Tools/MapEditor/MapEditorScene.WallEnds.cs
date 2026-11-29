@@ -123,13 +123,76 @@ public sealed partial class MapEditorScene
         BuildPreview();
     }
 
+    /// <summary>The cell painted 'no wall' in the preview copy only, so a tile without ends still shows some.</summary>
+    private CellCoord? _capTempGap;
+
+    /// <summary>
+    /// Paints one cell 'no wall' in the preview copy (never the real tile) where it splits a face of
+    /// this wall in two: that gives an end where the wall stops on the right and one on the left.
+    /// Tries the spots nearest the middle of the screen first.
+    /// </summary>
+    private void TryTemporaryGap()
+    {
+        var t = _previewTile!;
+        bool up = _wall!.Kind == MaterialKind.WallUp;
+        string side = up ? "up" : "down";
+        bool Void(CellCoord c) => IsoGrid.InTile(c) && !t.IsWalkable(c);
+        // Faces hang from a walkable cell into the empty cell beside it; the line of faces runs along 'step'.
+        var lines = up
+            ? new[] { (from: new CellCoord(1, 0), step: new CellCoord(0, 1)), (from: new CellCoord(0, 1), step: new CellCoord(1, 0)) }
+            : new[] { (from: new CellCoord(0, -1), step: new CellCoord(1, 0)), (from: new CellCoord(-1, 0), step: new CellCoord(0, 1)) };
+        var candidates = new List<CellCoord>();
+        foreach (var c in IsoGrid.AllCells)
+        {
+            if (!Void(c) || t.WallPaint.Any(p => p.Side == side && p.Cells.Contains(c))) continue;
+            foreach (var (from, step) in lines)
+            {
+                CellCoord W(int k) => new(c.Q + from.Q + k * step.Q, c.R + from.R + k * step.R);
+                CellCoord G(int k) => new(c.Q + k * step.Q, c.R + k * step.R);
+                // A face both sides of this cell: walkway above, empty below, one cell either way.
+                if (t.IsWalkable(W(0)) && t.IsWalkable(W(-1)) && t.IsWalkable(W(1)) && Void(G(-1)) && Void(G(1))) { candidates.Add(c); break; }
+            }
+        }
+        var centre = new Vector2(960, 540);
+        // Best: a gap that gives an end on the side you're working from; else any end at all.
+        CellCoord? fallback = null;
+        foreach (var c in candidates.OrderBy(c => Vector2.Distance(IsoGrid.CellCenter(c), centre)).Take(40))
+        {
+            var paint = new TileWallPaint { Side = side, Wall = TileWallPaint.NoWall, Cells = { c } };
+            t.WallPaint.Add(paint);
+            t.InvalidateCaches();
+            PreviewChanged();
+            var ends = CapDraftEnds();
+            if (ends.Any(e => e.EndOnRight != _capFromLeft)) { _capTempGap = c; return; }
+            if (ends.Count > 0) fallback ??= c;
+            t.WallPaint.Remove(paint);
+        }
+        if (fallback is { } f) { t.WallPaint.Add(new TileWallPaint { Side = side, Wall = TileWallPaint.NoWall, Cells = { f } }); _capTempGap = f; }
+        t.InvalidateCaches();
+        PreviewChanged();
+    }
+
+    /// <summary>Shaping wall ends from a left-hand end (the controls show it mirrored; it's stored for right-hand ends).</summary>
+    private bool _capFromLeft;
+
+    private void SetCapSide(bool fromLeft)
+    {
+        if (_capFromLeft == fromLeft) return;
+        _capFromLeft = fromLeft;
+        _capFocus = 0;
+        if (_capDraft is null) return;
+        // Look at an end on that side: reopen the preview (a temporary gap aims for that side too).
+        if (CapDraftEnds().FirstOrDefault() is { } first && first.EndOnRight != fromLeft) FocusCapEnd();
+        else BuildPreview();
+    }
+
     /// <summary>Which of the tile's ends the from-scratch view is zoomed to.</summary>
     private int _capFocus;
 
-    /// <summary>The ends of this wall in the preview: right-hand ones first (that's how masks are drawn), then left to right.</summary>
+    /// <summary>The ends of this wall in the preview: ones on the side you're working from first, then left to right.</summary>
     private List<WallJunction> CapDraftEnds() => _previewJunctions
         .Where(j => j.Part == WallPart.EndCap && j.Wall == _wall)
-        .OrderByDescending(j => j.EndOnRight).ThenBy(j => j.Point.X).ToList();
+        .OrderByDescending(j => j.EndOnRight != _capFromLeft).ThenBy(j => j.Point.X).ToList();
 
     private void FocusCapEnd()
     {
@@ -153,16 +216,18 @@ public sealed partial class MapEditorScene
         {
             int rights = ends.Count(e => e.EndOnRight);
             Ui.Hint($"On your tile: every end of this wall shows the new end ({rights} where it stops on the right, {ends.Count - rights} on the left).");
+            if (_capTempGap is not null)
+                Ui.ColoredWrapped(Ui.Blue, "Your tile has no ends of this wall on that side, so the preview opens a one-cell gap in it to show some. Only in the preview: your tile isn't changed. (Real ends come from painting cells with 'No wall here...' on the Walls page.)");
             var cur = ends[Math.Clamp(_capFocus, 0, ends.Count - 1)];
             ImGui.TextUnformatted($"Looking at end {Math.Clamp(_capFocus, 0, ends.Count - 1) + 1} of {ends.Count}: ");
             ImGui.SameLine(0, 0);
-            Ui.Colored(cur.EndOnRight ? Ui.Good : Ui.Blue, cur.EndOnRight ? "wall stops on the right (as drawn)" : "wall stops on the left (mirrored)");
+            bool mine = cur.EndOnRight != _capFromLeft;
+            Ui.Colored(mine ? Ui.Good : Ui.Blue, (cur.EndOnRight ? "wall stops on the right" : "wall stops on the left") + (mine ? " (the side you're working from)" : " (mirror image)"));
             if (ImGui.Button("< Previous end")) { _capFocus--; FocusCapEnd(); }
             ImGui.SameLine();
             if (ImGui.Button("Next end >")) { _capFocus++; FocusCapEnd(); }
         }
-        else Ui.Hint("A test block: one wall stopping on the right, in this wall's own picture and settings." + (_previewOnTile ? " (Your tile has no ends of this wall: a wall ends next to cells painted 'no wall'.)" : ""));
-        Ui.ColoredWrapped(Ui.Muted, "You design one end, drawn for a wall stopping on its RIGHT (in a mask: left = toward the wall, right = where it stops). Ends where the wall stops on its left use the mirror image automatically.");
+        else Ui.Hint("A test block: one wall stopping on the right, in this wall's own picture and settings." + (_previewOnTile ? " (This wall has no straight stretch on your tile to open a gap in.)" : ""));
         bool changed = NameRow(d.Name, n => d.Name = n);
         changed |= EndCapRows(d.Rows);
         ImGui.Spacing();
@@ -221,9 +286,13 @@ public sealed partial class MapEditorScene
     private void BuildCapDraftPreview()
     {
         // On the tile being edited, when it has ends of this wall.
+        _capTempGap = null;
         if (_previewOnTile && _tile is not null && _floor is not null)
         {
             BuildWallPreviewOnTile();
+            // No ends of this wall (on the side you're working from) on the tile: open a one-cell gap
+            // in it, in the preview only.
+            if (!CapDraftEnds().Any(e => e.EndOnRight != _capFromLeft)) TryTemporaryGap();
             if (CapDraftEnds().Count > 0) { FocusCapEnd(); return; }
         }
         var w = _wall!;
