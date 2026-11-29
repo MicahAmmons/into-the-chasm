@@ -10,9 +10,11 @@ namespace Chasm.Tools.MapEditor;
 
 /// <summary>
 /// Wall builder, step 6 (wall ends). End 1 is always the plain straight edge. "+ Add variation"
-/// starts from a saved combo or from scratch; from scratch shows one wall stopping on the right,
-/// zoomed in, in this wall's own picture and settings, to shape cell by cell. Saving adds it to
-/// the wall (and, by default, saves it as a combo other walls can use).
+/// starts from a saved combo or from scratch. From scratch works on the tile being edited when it
+/// has ends of this wall (every end shows the draft; the view zooms to a right-hand one), otherwise
+/// on a test block with one wall stopping on the right. One design serves every end: it's drawn for
+/// a wall stopping on its right, and ends where the wall stops on its left get the mirror image.
+/// Saving adds it to the wall (and, by default, saves it as a combo other walls can use).
 /// </summary>
 public sealed partial class MapEditorScene
 {
@@ -117,14 +119,50 @@ public sealed partial class MapEditorScene
         _rowTab = 0;
         _compareVariants = false;
         _capDraftAsCombo = true;
+        _capFocus = 0;
         BuildPreview();
+    }
+
+    /// <summary>Which of the tile's ends the from-scratch view is zoomed to.</summary>
+    private int _capFocus;
+
+    /// <summary>The ends of this wall in the preview: right-hand ones first (that's how masks are drawn), then left to right.</summary>
+    private List<WallJunction> CapDraftEnds() => _previewJunctions
+        .Where(j => j.Part == WallPart.EndCap && j.Wall == _wall)
+        .OrderByDescending(j => j.EndOnRight).ThenBy(j => j.Point.X).ToList();
+
+    private void FocusCapEnd()
+    {
+        var ends = CapDraftEnds();
+        if (ends.Count == 0) return;
+        _capFocus = ((_capFocus % ends.Count) + ends.Count) % ends.Count;
+        var end = ends[_capFocus];
+        int depth = Math.Max(1, _wall!.Depth);
+        // The whole column, top to bottom, with a little of the wall beside it.
+        float toWall = end.EndOnRight ? -40 : 40;
+        FocusOn(new Vector2(end.Point.X + toWall, end.Point.Y + (end.Up ? -1 : 1) * (depth - 1) * IsoGrid.HalfH), Math.Min(2.4f, 18f / depth));
     }
 
     private bool CapDraftPanel(WallDef w)
     {
         var d = _capDraft!;
         Ui.Colored(Ui.Accent, "New wall end, from scratch");
-        Ui.Hint("The view shows one wall stopping on the right, in this wall's own picture and settings. Shape the end cell by cell.");
+        var ends = CapDraftEnds();
+        bool onTile = _previewOnTile && _tile is not null && ends.Count > 0 && _previewTile?.Id == "__wall_builder_tile";
+        if (onTile)
+        {
+            int rights = ends.Count(e => e.EndOnRight);
+            Ui.Hint($"On your tile: every end of this wall shows the new end ({rights} where it stops on the right, {ends.Count - rights} on the left).");
+            var cur = ends[Math.Clamp(_capFocus, 0, ends.Count - 1)];
+            ImGui.TextUnformatted($"Looking at end {Math.Clamp(_capFocus, 0, ends.Count - 1) + 1} of {ends.Count}: ");
+            ImGui.SameLine(0, 0);
+            Ui.Colored(cur.EndOnRight ? Ui.Good : Ui.Blue, cur.EndOnRight ? "wall stops on the right (as drawn)" : "wall stops on the left (mirrored)");
+            if (ImGui.Button("< Previous end")) { _capFocus--; FocusCapEnd(); }
+            ImGui.SameLine();
+            if (ImGui.Button("Next end >")) { _capFocus++; FocusCapEnd(); }
+        }
+        else Ui.Hint("A test block: one wall stopping on the right, in this wall's own picture and settings." + (_previewOnTile ? " (Your tile has no ends of this wall: a wall ends next to cells painted 'no wall'.)" : ""));
+        Ui.ColoredWrapped(Ui.Muted, "You design one end, drawn for a wall stopping on its RIGHT (in a mask: left = toward the wall, right = where it stops). Ends where the wall stops on its left use the mirror image automatically.");
         bool changed = NameRow(d.Name, n => d.Name = n);
         changed |= EndCapRows(d.Rows);
         ImGui.Spacing();
@@ -182,6 +220,12 @@ public sealed partial class MapEditorScene
     /// </summary>
     private void BuildCapDraftPreview()
     {
+        // On the tile being edited, when it has ends of this wall.
+        if (_previewOnTile && _tile is not null && _floor is not null)
+        {
+            BuildWallPreviewOnTile();
+            if (CapDraftEnds().Count > 0) { FocusCapEnd(); return; }
+        }
         var w = _wall!;
         bool up = w.Kind == MaterialKind.WallUp;
         var walk = new List<CellCoord>();

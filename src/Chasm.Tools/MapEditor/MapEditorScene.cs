@@ -98,6 +98,14 @@ public sealed partial class MapEditorScene : Scene
             }
             if (parts.FirstOrDefault(x => x.StartsWith("prefab=")) is { } pe && Services.Defs.TryGet<PrefabDef>(pe[7..], out var pfEdit))
                 OpenPrefabEditor(pfEdit, isNew: false);
+            // nowall=q,r;q,r: paint 'no wall' (walls down) on those cells, in memory only (to get wall ends).
+            if (parts.FirstOrDefault(x => x.StartsWith("nowall=")) is { } nw)
+            {
+                var p = new TileWallPaint { Side = "down", Wall = TileWallPaint.NoWall };
+                foreach (var c in nw[7..].Split(';')) if (c.Split(',') is [var q, var r] && int.TryParse(q, out int qi) && int.TryParse(r, out int ri)) p.Cells.Add(new CellCoord(qi, ri));
+                _tile.WallPaint.Add(p);
+                Services.TileVisuals.Invalidate(_tile);
+            }
             // wall=<id>[:step=<n>]: open the wall builder at a step (0 = Picture).
             if (parts.FirstOrDefault(x => x.StartsWith("wall=")) is { } wd && Services.Defs.TryGet<WallDef>(wd[5..], out var wallDev))
             {
@@ -105,6 +113,12 @@ public sealed partial class MapEditorScene : Scene
                 if (parts.FirstOrDefault(x => x.StartsWith("step=")) is { } sd && int.TryParse(sd[5..], out int si)) GoToStep((WallStep)si);
                 if (parts.FirstOrDefault(x => x.StartsWith("variant=")) is { } vd && int.TryParse(vd[8..], out int vi)) { _variantTab = vi; PreviewChanged(); }
                 if (parts.Contains("capdraft")) StartCapDraft(_wall!);
+                if (_capDraft is not null && parts.Contains("capmask"))
+                {
+                    for (int i = 0; i < 3; i++) _capDraft.Rows.Add(new EndCapRow { Mode = EndCapRowMode.Stencil, Stencil = $"stencils/end caps/taper_{i + 1}.png" });
+                    PreviewChanged();
+                }
+                if (_capDraft is not null && parts.FirstOrDefault(x => x.StartsWith("capend=")) is { } ce && int.TryParse(ce[7..], out int cei)) { _capFocus = cei; FocusCapEnd(); }
                 // nowarp / slant=<x> / recede=<k>: try a wall without its warp, or with slant and recede (in memory only).
                 if (parts.Contains("nowarp")) { _wall!.Warp = null; PreviewChanged(); }
                 if (parts.Contains("testshape")) { _previewOnTile = false; BuildPreview(); }

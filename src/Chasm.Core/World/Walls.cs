@@ -249,7 +249,8 @@ public sealed class TileWallVariant
 }
 
 /// <summary>A spot on a tile where a variant applies (for the editor's swap markers).</summary>
-public sealed record WallJunction(WallPart Part, CellCoord Cell, Vector2 Point, WallDef Wall, int Index, bool Up, int Count)
+/// <param name="EndOnRight">Wall ends: the wall stops on its right (as end masks are drawn) or its left (they're mirrored).</param>
+public sealed record WallJunction(WallPart Part, CellCoord Cell, Vector2 Point, WallDef Wall, int Index, bool Up, int Count, bool EndOnRight = true)
 {
     /// <summary>The name of the variant in use (bottom shapes come from the fade the wall uses).</summary>
     public string VariantName(WallFade? fade) => Part switch
@@ -651,7 +652,7 @@ public static class AutoWalls
                 float xdir = !up && !isLeft ? -1 : 1;
                 float cx = EdgeMid(w, isLeft, up).X + (isStart ? -xdir : xdir) * IsoGrid.HalfW / 2;
                 bool endOnRight = isStart ? xdir < 0 : xdir > 0;
-                junctions?.Add(new WallJunction(WallPart.EndCap, col[0], IsoGrid.CellCenter(col[0]), wall, VariantAt(WallPart.EndCap, col[0]), up, wall.EndCapVariants.Count));
+                junctions?.Add(new WallJunction(WallPart.EndCap, col[0], IsoGrid.CellCenter(col[0]), wall, VariantAt(WallPart.EndCap, col[0]), up, wall.EndCapVariants.Count, endOnRight));
                 if (cap.Style == EndCapStyle.Soft)
                     piece.Clips.Add(new ClipZone(null, cx, KeepLeft: endOnRight, Ramp: true, cap.Softness, piece.ScreenLeanDegrees, piece.EdgeYAt(cx)));
                 else if (cap.Style == EndCapStyle.Stencil)
