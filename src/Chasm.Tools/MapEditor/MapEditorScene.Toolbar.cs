@@ -178,7 +178,7 @@ public sealed partial class MapEditorScene
         if (ImGui.Selectable("(no floor - sketch)", _floor is null)) Guard(() => SetFloor(null));
         void FloorItem(FloorDef f)
         {
-            if (ImGui.Selectable($"Floor {f.Number}: {f.DisplayName}", _floor?.Number == f.Number) && _floor?.Number != f.Number)
+            if (ImGui.Selectable($"Floor {f.Number}: {f.DisplayName}##{f.Id}", _floor?.Id == f.Id) && _floor?.Id != f.Id)
             {
                 var chosen = f;
                 if (FloorDirty) Guard(() => SetFloor(chosen)); else SetFloor(chosen);
@@ -194,7 +194,8 @@ public sealed partial class MapEditorScene
         if (_floor is not null && ImGui.Selectable($"Delete floor {_floor.Number}...")) _openDeleteFloor = true;
         if (ImGui.Selectable("+ New floor..."))
         {
-            _newFloorNumber = floors.Count == 0 ? 1 : floors.Max(f => f.Number) + 1;
+            var live = floors.Where(f => !f.Archived).ToList();
+            _newFloorNumber = live.Count == 0 ? 1 : live.Max(f => f.Number) + 1;
             _newFloorName = "";
             _openNewFloor = true;
         }
@@ -217,7 +218,8 @@ public sealed partial class MapEditorScene
         ImGui.Text("Name (optional):");
         ImGui.SetNextItemWidth(300);
         ImGui.InputTextWithHint("##fname", $"Floor {_newFloorNumber}", ref _newFloorName, 80);
-        var taken = Services.Defs.All<FloorDef>().FirstOrDefault(f => f.Number == _newFloorNumber);
+        // Archived floors (the original game) don't take up numbers.
+        var taken = Services.Defs.All<FloorDef>().FirstOrDefault(f => !f.Archived && f.Number == _newFloorNumber);
         if (taken is not null) ImGui.TextColored(new Num.Vector4(1, 0.45f, 0.4f, 1), $"Floor {_newFloorNumber} already exists ({taken.DisplayName}).");
         if (_newFloorNumber < 0) ImGui.TextColored(new Num.Vector4(1, 0.45f, 0.4f, 1), "Floor numbers can't be negative.");
         ImGui.BeginDisabled(taken is not null || _newFloorNumber < 0);
@@ -253,6 +255,7 @@ public sealed partial class MapEditorScene
     {
         var t = _tile!;
         t.Floor = f?.Number;
+        t.Archived = f?.Archived ?? t.Archived; // a tile on an archived floor belongs to the archive (and back)
         if (f is null) { t.X = null; t.Y = null; }
         else if (CoordinateClash(t.Floor, t.X, t.Y) is not null) { t.X = null; t.Y = null; }
         _floor = f is null ? null : ChasmJson.Clone(f);
@@ -302,7 +305,7 @@ public sealed partial class MapEditorScene
     private void FloorMapPopup()
     {
         if (!ImGui.BeginPopup("floormap")) return;
-        var tiles = Services.Defs.All<TileDef>().Where(x => x.Floor == _floor?.Number).ToList();
+        var tiles = Services.Defs.All<TileDef>().Where(x => _floor is not null && TileLinks.OnFloor(x, _floor)).ToList();
         var placed = tiles.Where(x => x.X is not null && x.Y is not null).ToList();
         ImGui.TextUnformatted($"Floor {_floor?.Number}: {placed.Count} tile(s) on the map, {tiles.Count - placed.Count} off-map");
         if (placed.Count > 0)
@@ -316,7 +319,7 @@ public sealed partial class MapEditorScene
                 {
                     if (x > minX) ImGui.SameLine();
                     var tile = placed.FirstOrDefault(p => p.X == x && p.Y == y);
-                    bool current = _tile!.Id == tile?.Id || (_tile.X == x && _tile.Y == y && _tile.Floor == _floor?.Number);
+                    bool current = _tile!.Id == tile?.Id || (_tile.X == x && _tile.Y == y && _floor is not null && TileLinks.OnFloor(_tile, _floor));
                     if (current) ImGui.PushStyleColor(ImGuiCol.Button, new Num.Vector4(0.85f, 0.6f, 0.2f, 1));
                     if (tile is null) ImGui.BeginDisabled();
                     if (ImGui.Button(tile is null ? $"##{x}_{y}" : $"{x},{y}##{tile.Id}", new Num.Vector2(cell, cell * 0.6f)) && tile is not null && tile.Id != _tile.Id)

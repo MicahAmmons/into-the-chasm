@@ -1,5 +1,5 @@
 {
-  "Id": "f1_m1_m1",
+  "Id": "archive_f1_m1_m1",
   "Name": "Windy Bluffs",
   "Floor": 1,
   "X": -1,
@@ -32,14 +32,14 @@
   "Exits": [
     {
       "Edge": "East",
-      "TargetTile": "f1_0_m1",
+      "TargetTile": "archive_f1_0_m1",
       "Conditions": [],
       "BlockedMessage": "",
       "Prompt": "Continue to the next area?"
     },
     {
       "Edge": "South",
-      "TargetTile": "f1_m1_0",
+      "TargetTile": "archive_f1_m1_0",
       "Conditions": [],
       "BlockedMessage": "",
       "Prompt": "Continue to the next area?"

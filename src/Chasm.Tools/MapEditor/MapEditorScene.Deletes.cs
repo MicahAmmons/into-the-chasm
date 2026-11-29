@@ -103,7 +103,7 @@ public sealed partial class MapEditorScene
         if (!ImGui.BeginPopupModal("Delete floor?", ImGuiWindowFlags.AlwaysAutoResize)) return;
         var f = _floor;
         if (f is null) { ImGui.CloseCurrentPopup(); ImGui.EndPopup(); return; }
-        var others = Services.Defs.All<TileDef>().Where(t => t.Floor == f.Number && t.Id != _tile?.Id).ToList();
+        var others = Services.Defs.All<TileDef>().Where(t => TileLinks.OnFloor(t, f) && t.Id != _tile?.Id).ToList();
         Ui.Title($"Delete floor {f.Number} ({f.DisplayName})?");
         Ui.Colored(Ui.Muted, $"content/defs/floors/{f.Id}.json  -  its textures, wall lists and clouds go with it.");
         if (others.Count > 0)

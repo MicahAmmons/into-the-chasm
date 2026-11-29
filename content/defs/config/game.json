@@ -1,7 +1,7 @@
 {
   "Id": "game",
   "Name": "Game",
-  "StartTile": "f1_0_0",
+  "StartTile": "archive_f1_0_0",
   "PlayerAnimation": "",
   "PlayerWalkSpeed": 220,
   "DayLengthMinutes": 10,

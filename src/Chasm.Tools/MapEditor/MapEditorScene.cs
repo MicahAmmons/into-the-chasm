@@ -183,7 +183,7 @@ public sealed partial class MapEditorScene : Scene
 
     private void LoadFloorFor(TileDef t)
     {
-        var f = t.Floor is int n ? Services.Defs.All<FloorDef>().FirstOrDefault(x => x.Number == n) : null;
+        var f = TileLinks.FloorOf(Services.Defs, t);
         _floor = f is null ? null : ChasmJson.Clone(f);
         _savedFloorJson = _floor is null ? "" : ChasmJson.Serialize(_floor);
     }
@@ -238,7 +238,8 @@ public sealed partial class MapEditorScene : Scene
     {
         if (floor is null || x is null || y is null || _tile is null) return null;
         string myId = _isNewTile ? "" : _tile.Id;
-        return Services.Defs.All<TileDef>().FirstOrDefault(t => t.Id != myId && t.Floor == floor && t.X == x && t.Y == y);
+        bool archived = _tile.Archived;
+        return Services.Defs.All<TileDef>().FirstOrDefault(t => t.Id != myId && t.Archived == archived && t.Floor == floor && t.X == x && t.Y == y);
     }
 
     private void Status(string text) { _status = text; _statusTime = 7; }
@@ -324,7 +325,7 @@ public sealed partial class MapEditorScene : Scene
         ResetHistory();
         // Compare against what's saved on disk, so unsaved recovered work shows as unsaved.
         _savedTileJson = !_isNewTile && Services.Defs.TryGet<TileDef>(_tile.Id, out var saved) ? ChasmJson.Serialize(saved) : "";
-        var savedFloor = _floor is null ? null : Services.Defs.All<FloorDef>().FirstOrDefault(f => f.Number == _floor.Number);
+        var savedFloor = _floor is null ? null : Services.Defs.All<FloorDef>().FirstOrDefault(f => f.Id == _floor.Id);
         _savedFloorJson = savedFloor is null ? "" : ChasmJson.Serialize(savedFloor);
         if (_isNewTile) _history.Insert(0, _history[0]); // counts as unsaved
         _historyIndex = _history.Count - 1;

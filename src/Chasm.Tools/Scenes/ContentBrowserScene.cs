@@ -22,7 +22,7 @@ public sealed class ContentBrowserScene : Scene
     public override void OnEnter()
     {
         ToolContext.EnsureInitialized(Services);
-        // "--mode content --arg tiles/f1_0_0" opens that def's editor; "--arg new:items" starts a wizard.
+        // "--mode content --arg tiles/archive_f1_0_0" opens that def's editor; "--arg new:items" starts a wizard.
         if (_openOnStart is { } arg)
         {
             var parts = arg.Split(new[] { '/', ':' }, 2);

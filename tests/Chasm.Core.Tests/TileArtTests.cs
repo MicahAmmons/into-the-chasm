@@ -665,4 +665,22 @@ public class RegionMaskTests
         Assert.Equal(new System.Numerics.Vector2(400, 300), piece.Corners(200, 400)[0]);
         Assert.Equal(new System.Numerics.Vector2(600, 700), piece.Corners(200, 400)[2]);
     }
+
+    [Fact]
+    public void Archived_floors_and_tiles_stay_apart_from_new_ones()
+    {
+        var defs = new DefRegistry();
+        defs.Put(new FloorDef { Id = "archive_floor_1", Number = 1, Archived = true });
+        defs.Put(new FloorDef { Id = "floor_1", Number = 1 });
+        var oldA = new TileDef { Id = "archive_f1_0_0", Floor = 1, X = 0, Y = 0, Archived = true };
+        var oldB = new TileDef { Id = "archive_f1_1_0", Floor = 1, X = 1, Y = 0, Archived = true };
+        var newA = new TileDef { Id = "f1_0_0", Floor = 1, X = 0, Y = 0 };
+        foreach (var t in new[] { oldA, oldB, newA }) defs.Put(t);
+
+        Assert.Equal("floor_1", TileLinks.FloorOf(defs, newA)!.Id);
+        Assert.Equal("archive_floor_1", TileLinks.FloorOf(defs, oldA)!.Id);
+        Assert.Null(TileLinks.Neighbour(defs, newA, Edge.East));                    // the archived tile next door isn't a neighbour
+        Assert.Equal("archive_f1_1_0", TileLinks.Neighbour(defs, oldA, Edge.East)!.Id);
+        Assert.DoesNotContain(newA.Validate(defs), p => p.Contains("already sits"));   // same X/Y as an archived tile is fine
+    }
 }

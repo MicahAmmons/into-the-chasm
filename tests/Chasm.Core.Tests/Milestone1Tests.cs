@@ -46,25 +46,25 @@ public class Milestone1Tests
         var defs = Content();
         var s = new GameSession(defs);
         var h = new Host();
-        var figure = (FigurePlacement)defs.Get<TileDef>("f1_0_0").FindPlacement("figure_1")!;
+        var figure = (FigurePlacement)defs.Get<TileDef>("archive_f1_0_0").FindPlacement("figure_1")!;
 
         // 1. The Figure gives the quest.
-        Rules.Rules.RunFirst(figure.TalkRules, Ctx(s, h, "f1_0_0", "figure_1"));
+        Rules.Rules.RunFirst(figure.TalkRules, Ctx(s, h, "archive_f1_0_0", "figure_1"));
         Assert.True(s.World.IsSet("figure_quest_given"));
 
         // 2. The berry appears (it's only visible after the quest) and is picked up.
-        var berry = (ItemPickupPlacement)defs.Get<TileDef>("f1_m1_0").FindPlacement("item_berry")!;
-        Assert.True(Rules.Rules.AllPass(berry.VisibleWhen, Ctx(s, h, "f1_m1_0", berry.Id)));
+        var berry = (ItemPickupPlacement)defs.Get<TileDef>("archive_f1_m1_0").FindPlacement("item_berry")!;
+        Assert.True(Rules.Rules.AllPass(berry.VisibleWhen, Ctx(s, h, "archive_f1_m1_0", berry.Id)));
         s.Inventory.Add(berry.Item);
 
         // 3. Feed the turtle: berry -> flow.
-        var turtle = (InteractablePlacement)defs.Get<TileDef>("f1_0_m1").FindPlacement("turtle_beast")!;
-        Rules.Rules.RunFirst(turtle.Rules, Ctx(s, h, "f1_0_m1", turtle.Id));
+        var turtle = (InteractablePlacement)defs.Get<TileDef>("archive_f1_0_m1").FindPlacement("turtle_beast")!;
+        Rules.Rules.RunFirst(turtle.Rules, Ctx(s, h, "archive_f1_0_m1", turtle.Id));
         Assert.False(s.Inventory.Has("glow_berry"));
         Assert.True(s.Inventory.Has("turtle_flow"));
 
         // 4. Use the flow: unlocks the turtle summon.
-        Rules.Rules.RunFirst(defs.Get<ItemDef>("turtle_flow").UseRules, Ctx(s, h, "f1_0_m1", null));
+        Rules.Rules.RunFirst(defs.Get<ItemDef>("turtle_flow").UseRules, Ctx(s, h, "archive_f1_0_m1", null));
         Assert.True(s.Progress.HasSummon("turtle"));
         Assert.False(s.Inventory.Has("turtle_flow"));
 
@@ -74,13 +74,13 @@ public class Milestone1Tests
         Assert.Contains("aspect_of_the_turtle", s.Progress.Aspects);
 
         // 6. Without the aspect active, the ledge only explains the wind.
-        var ledge = (InteractablePlacement)defs.Get<TileDef>("f1_m1_m1").FindPlacement("windy_ledge")!;
-        Rules.Rules.RunFirst(ledge.Rules, Ctx(s, h, "f1_m1_m1", ledge.Id));
+        var ledge = (InteractablePlacement)defs.Get<TileDef>("archive_f1_m1_m1").FindPlacement("windy_ledge")!;
+        Rules.Rules.RunFirst(ledge.Rules, Ctx(s, h, "archive_f1_m1_m1", ledge.Id));
         Assert.Null(h.MovedTo);
 
         // 7. Heavy as stone: the ledge asks to jump, and down we go.
         s.Progress.ActiveAspect = "aspect_of_the_turtle";
-        Rules.Rules.RunFirst(ledge.Rules, Ctx(s, h, "f1_m1_m1", ledge.Id));
+        Rules.Rules.RunFirst(ledge.Rules, Ctx(s, h, "archive_f1_m1_m1", ledge.Id));
         Assert.Equal("f2_0_0", h.MovedTo);
         Assert.True(s.World.IsSet("reached_floor_2"));
     }

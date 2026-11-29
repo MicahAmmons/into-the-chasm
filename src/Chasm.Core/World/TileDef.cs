@@ -181,7 +181,7 @@ public sealed class TileDef : Def
         foreach (var p in Placements)
             if (!IsoGrid.InTile(p.Cell)) yield return $"Placement '{p.Id}' is outside the tile.";
         if (!IsWalkable(Spawn)) yield return $"Spawn cell {Spawn} is not walkable.";
-        FloorDef? floor = Floor is int f ? registry.All<FloorDef>().FirstOrDefault(x => x.Number == f) : null;
+        FloorDef? floor = TileLinks.FloorOf(registry, this);
         foreach (var r in PaintRegions)
         {
             if (r.Prefab is { } pf) { if (!registry.Exists(typeof(PrefabDef), pf)) yield return $"Placement '{r.Id}' uses missing prefab '{pf}'."; }
@@ -190,7 +190,7 @@ public sealed class TileDef : Def
         if (OnMap)
         {
             var me = this;
-            var clash = registry.All<TileDef>().FirstOrDefault(t => t.Id != me.Id && t.Floor == me.Floor && t.X == me.X && t.Y == me.Y);
+            var clash = registry.All<TileDef>().FirstOrDefault(t => t.Id != me.Id && t.Archived == me.Archived && t.Floor == me.Floor && t.X == me.X && t.Y == me.Y);
             if (clash is not null) yield return $"Tile '{clash.Id}' already sits at floor {Floor} ({X},{Y}).";
         }
     }

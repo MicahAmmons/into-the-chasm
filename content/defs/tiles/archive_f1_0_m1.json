@@ -1,5 +1,5 @@
 {
-  "Id": "f1_0_m1",
+  "Id": "archive_f1_0_m1",
   "Name": "Turtle Rise",
   "Floor": 1,
   "X": 0,
@@ -47,14 +47,14 @@
   "Exits": [
     {
       "Edge": "South",
-      "TargetTile": "f1_0_0",
+      "TargetTile": "archive_f1_0_0",
       "Conditions": [],
       "BlockedMessage": "",
       "Prompt": "Continue to the next area?"
     },
     {
       "Edge": "West",
-      "TargetTile": "f1_m1_m1",
+      "TargetTile": "archive_f1_m1_m1",
       "Conditions": [],
       "BlockedMessage": "",
       "Prompt": "Continue to the next area?"

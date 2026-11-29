@@ -97,7 +97,7 @@ public sealed partial class MapEditorScene
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("Copy it to this list or to the other side (Top / Bottom).");
                 ImGui.SameLine();
                 if (ImGui.Button("Delete")) remove = i;
-                int tileOverrides = Services.Defs.All<TileDef>().Count(t => t.Floor == floor.Number && t.CloudOverrides.Any(o => o.Layer == c.Id));
+                int tileOverrides = Services.Defs.All<TileDef>().Count(t => TileLinks.OnFloor(t, floor) && t.CloudOverrides.Any(o => o.Layer == c.Id));
                 if (tileOverrides > 0) Ui.Hint($"{tileOverrides} tile(s) override this layer.");
                 ImGui.Unindent();
                 ImGui.Spacing();

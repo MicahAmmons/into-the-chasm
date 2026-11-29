@@ -1,8 +1,8 @@
 {
-  "Id": "floor_1",
+  "Id": "archive_floor_1",
   "Name": "Floor 1",
   "Number": 1,
-  "EntryTile": "f1_0_0",
+  "EntryTile": "archive_f1_0_0",
   "Theme": "",
   "Clouds": [
     {
