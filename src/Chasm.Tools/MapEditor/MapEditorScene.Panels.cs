@@ -32,6 +32,8 @@ public sealed partial class MapEditorScene
             case Panel.Clouds: CloudsPanel(); break;
             case Panel.Ground: GroundPanel(); break;
             case Panel.GroundEdit: GroundEditPanel(); break;
+            case Panel.Edges: EdgesPanel(); break;
+            case Panel.EdgeEdit: EdgeEditPanel(); break;
             case Panel.Reference: ReferencePanel(); break;
             case Panel.TileSettings: TileSettingsPanel(); break;
             default:
@@ -60,6 +62,8 @@ public sealed partial class MapEditorScene
             Panel.Clouds => "Clouds",
             Panel.Ground => $"Floor {_floor?.Number} ground",
             Panel.GroundEdit => _ground is null ? "Ground" : $"Ground: {(_ground.Name.Length > 0 ? _ground.Name : "(new)")}",
+            Panel.Edges => $"Floor {_floor?.Number} edges",
+            Panel.EdgeEdit => _edge is null ? "Edge" : $"Edge: {(_edge.Name.Length > 0 ? _edge.Name : "(new)")}",
             Panel.Reference => "Reference tile",
             Panel.TileSettings => "Tile settings",
             _ => _tool switch
@@ -460,14 +464,15 @@ public sealed partial class MapEditorScene
     }
 
     /// <summary>A small square thumbnail of a texture (a tinted box when the art is missing).</summary>
-    private void Thumb(string key, float size)
+    private void Thumb(string key, float size, Num.Vector3? tint = null)
     {
         var tex = Services.Textures.Get(key);
         var id = ImGuiExtension.Instance!.Renderer.BindTexture(tex);
         float scale = size / Math.Max(tex.Width, tex.Height);
         var p = ImGui.GetCursorScreenPos();
         ImGui.GetWindowDrawList().AddRectFilled(p, p + new Num.Vector2(size, size), ImGui.GetColorU32(ImGuiCol.FrameBg), 4);
-        ImGui.Image(id, new Num.Vector2(tex.Width * scale, tex.Height * scale));
+        var t = tint ?? Num.Vector3.One;
+        ImGui.Image(id, new Num.Vector2(tex.Width * scale, tex.Height * scale), Num.Vector2.Zero, Num.Vector2.One, new Num.Vector4(t, 1));
     }
 
     private void ImageTooltip(string key)

@@ -271,7 +271,7 @@ public sealed class TileVisuals : IDisposable
                     {
                         float x = a + u * (b - a);
                         return new System.Numerics.Vector2(x, s.A.Y + slope * (x - s.A.X) + (v - anchor) * h + off);
-                    }, look.Tint, false, false, look.Opacity, into, u0, u1);
+                    }, look.Tint, false, false, look.Opacity, into, u0, u1, grid: 1);
                     x0 = x1;
                 }
             }
@@ -280,7 +280,7 @@ public sealed class TileVisuals : IDisposable
                 var p = s.A;
                 float top = p.Y - anchor * h + off;
                 var c = new[] { new System.Numerics.Vector2(p.X - w / 2, top), new(p.X + w / 2, top), new(p.X + w / 2, top + h), new(p.X - w / 2, top + h) };
-                DrawQuad(tex, c, look.Tint, s.Mirror, false, look.Opacity, into);
+                DrawMesh(tex, (u, v) => new System.Numerics.Vector2(c[0].X + u * w, c[0].Y + v * h), look.Tint, s.Mirror, false, look.Opacity, into, grid: 1);
             }
             any = true;
         }
@@ -598,8 +598,7 @@ public sealed class TileVisuals : IDisposable
 
     private BasicEffect? _warpEffect;
     private const int WarpGrid = 32; // the warped sheet is drawn as a 32x32 mesh, so perspective stays smooth
-    private VertexPositionColorTexture[]? _warpVerts;
-    private short[]? _warpIndices;
+    private readonly Dictionary<int, (VertexPositionColorTexture[] verts, short[] indices)> _meshes = new();
 
     /// <summary>
     /// Draws one copy of a material's texture pinned to its four warped corners, with true
@@ -621,31 +620,33 @@ public sealed class TileVisuals : IDisposable
     }
 
     /// <summary>One copy of a texture bent onto the screen by <paramref name="map"/> ((u, v) of the picture, 0..1, to screen), as a fine mesh.</summary>
+    /// <remarks><paramref name="grid"/>: mesh squares per side (1 is enough for a flat, slanted shape such as an edge strip).</remarks>
     public void DrawMesh(Texture2D tex, Func<float, float, System.Numerics.Vector2> map, string tintHex, bool flipX, bool flipY, float opacity = 1f, Rectangle? into = null,
-        float texU0 = 0f, float texU1 = 1f)
+        float texU0 = 0f, float texU1 = 1f, int grid = WarpGrid)
     {
         var tint = TileRenderer.ParseColor(tintHex, Color.White) * opacity;
-        int n = WarpGrid;
-        _warpVerts ??= new VertexPositionColorTexture[(n + 1) * (n + 1)];
-        if (_warpIndices is null)
+        int n = Math.Clamp(grid, 1, WarpGrid);
+        if (!_meshes.TryGetValue(n, out var mesh))
         {
-            _warpIndices = new short[n * n * 6];
+            var idx = new short[n * n * 6];
             int k = 0;
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
                     short i0 = (short)(y * (n + 1) + x), i1 = (short)(i0 + 1), i2 = (short)(i0 + n + 1), i3 = (short)(i2 + 1);
-                    _warpIndices[k++] = i0; _warpIndices[k++] = i1; _warpIndices[k++] = i2;
-                    _warpIndices[k++] = i1; _warpIndices[k++] = i3; _warpIndices[k++] = i2;
+                    idx[k++] = i0; idx[k++] = i1; idx[k++] = i2;
+                    idx[k++] = i1; idx[k++] = i3; idx[k++] = i2;
                 }
+            _meshes[n] = mesh = (new VertexPositionColorTexture[(n + 1) * (n + 1)], idx);
         }
+        var (verts, indices) = mesh;
         for (int y = 0; y <= n; y++)
             for (int x = 0; x <= n; x++)
             {
                 float u = x / (float)n, v = y / (float)n;
                 var p = map(u, v);
                 float tu = texU0 + (flipX ? 1 - u : u) * (texU1 - texU0), tv = flipY ? 1 - v : v;
-                _warpVerts[y * (n + 1) + x] = new VertexPositionColorTexture(new Vector3(p.X, p.Y, 0), tint, new Vector2(tu, tv));
+                verts[y * (n + 1) + x] = new VertexPositionColorTexture(new Vector3(p.X, p.Y, 0), tint, new Vector2(tu, tv));
             }
         _warpEffect ??= new BasicEffect(_device) { TextureEnabled = true, VertexColorEnabled = true, LightingEnabled = false };
         _warpEffect.Texture = tex;
@@ -661,7 +662,7 @@ public sealed class TileVisuals : IDisposable
         foreach (var pass in _warpEffect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            _device.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, _warpVerts, 0, _warpVerts.Length, _warpIndices, 0, _warpIndices.Length / 3);
+            _device.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, verts, 0, verts.Length, indices, 0, indices.Length / 3);
         }
     }
 

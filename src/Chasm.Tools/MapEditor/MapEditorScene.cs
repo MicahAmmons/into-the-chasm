@@ -28,7 +28,7 @@ namespace Chasm.Tools.MapEditor;
 public sealed partial class MapEditorScene : Scene
 {
     private enum Tool { Select, Walkable, PlayerStarts, EnemySpawns, PaintTexture, PlaceProp, Interaction }
-    private enum Panel { Selection, FloorProperties, FloorTextures, Walls, Clouds, Reference, TileSettings, Prefab, WallEdit, Ground, GroundEdit }
+    private enum Panel { Selection, FloorProperties, FloorTextures, Walls, Clouds, Reference, TileSettings, Prefab, WallEdit, Ground, GroundEdit, Edges, EdgeEdit }
 
     private const int LeftW = 310, RightW = 480, MenuH = 24, StatusH = 28;
 
@@ -227,6 +227,19 @@ public sealed partial class MapEditorScene : Scene
             }
             if (parts.Contains("swap")) _swapMode = true;
             if (parts.Contains("eyedrop")) Eyedropper.Start("##devtest");
+            // edges: the Edges page (first entry open). edge=<id>[:estep=<n>][:edgestroke][:newedge]: the edge builder.
+            if (parts.Contains("edges")) { _panel = Panel.Edges; _openEdgeEntry = 0; }
+            if (parts.Contains("newedge")) StartNewEdge();
+            if (parts.FirstOrDefault(x => x.StartsWith("edge=")) is { } ed && Services.Defs.TryGet<EdgePrefabDef>(ed[5..], out var edDev)) OpenEdgeEditor(edDev, isNew: false);
+            if (_edge is not null && parts.FirstOrDefault(x => x.StartsWith("estep=")) is { } es && int.TryParse(es[6..], out int esi)) _edgeStep = (EdgeStep)esi;
+            if (_edge is not null && parts.Contains("edgetest")) { _previewOnTile = false; BuildEdgePreview(); }
+            if (_edge is not null && parts.Contains("edgestroke") && PartOf(_edgeStep) is { } ept && Brush("brushes/flowers.png") is { } fb)
+            {
+                // A scripted stroke along the first edge of this kind: flowers.
+                var sp = _edgeSpots.First(s => s.Up == ept.up && s.Part == ept.part);
+                for (int k = 0; k < 6; k++) EdgeDab(ept, fb, new Vector2(sp.A.X + (sp.B.X - sp.A.X) * k / 6f, sp.A.Y + (sp.B.Y - sp.A.Y) * k / 6f - 6), erase: false);
+            }
+            if (_edge is not null && parts.Contains("edgesave")) { if (string.IsNullOrWhiteSpace(_edge.Name)) _edge.Name = "Test edge"; SaveEdge(); }
             if (parts.Contains("bench")) _bench = true;
             if (parts.Contains("slider")) { _bench = true; _benchSlider = true; }
             if (parts.Contains("selectall")) foreach (var c in IsoGrid.AllCells.Where(c => _tile.Walkable[c])) _selection.Add(c);

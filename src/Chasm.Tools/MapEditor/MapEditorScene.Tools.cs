@@ -46,6 +46,7 @@ public sealed partial class MapEditorScene
     private void UpdateTool(InputState input)
     {
         var t = _tile!;
+        if (UpdateEdgeBuilderInput(input)) return;
         if (UpdateWallPreviewInput(input)) return;
         if (UpdateWallBrush(input)) return;
         if (UpdateGroundBrush(input)) return;

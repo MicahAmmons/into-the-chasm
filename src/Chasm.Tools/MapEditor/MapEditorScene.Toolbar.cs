@@ -75,7 +75,8 @@ public sealed partial class MapEditorScene
         PanelButton("Clouds", Panel.Clouds, half, "Animated cloud layers behind the tile, in two lists: Bottom clouds and Top clouds. Tiles can override any layer.");
         PanelButton("Ground", Panel.Ground, half, "Ground on walkable cells (automatic, with painted exceptions) and on unwalkable cells (painted). Made of layered ground prefabs.");
         ImGui.SameLine();
-        PanelButton("Properties", Panel.FloorProperties, half,
+        PanelButton("Edges", Panel.Edges, half, "What covers the seam where the walkway meets the walls: grass, shrubs, moss... Painted with brushes in the edge builder; coloured per floor.");
+        PanelButton("Properties", Panel.FloorProperties, full,
             "Floor-wide settings (name, look, numbers).\n\nWARNING: changes here affect EVERY tile on this floor.");
         ImGui.EndDisabled();
 

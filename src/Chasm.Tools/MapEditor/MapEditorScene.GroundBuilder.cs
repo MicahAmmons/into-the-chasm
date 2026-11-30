@@ -44,7 +44,7 @@ public sealed partial class MapEditorScene
     };
 
     private bool InBuilderPreview => _previewTile is not null &&
-        ((_panel == Panel.WallEdit && _wall is not null) || (_panel == Panel.GroundEdit && _ground is not null));
+        ((_panel == Panel.WallEdit && _wall is not null) || (_panel == Panel.GroundEdit && _ground is not null) || (_panel == Panel.EdgeEdit && _edge is not null));
 
     private void StartNewGround()
     {
