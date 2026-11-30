@@ -22,14 +22,14 @@ public enum CornerStyle
 public sealed class OuterCornerVariant
 {
     public string Name { get; set; } = "Corner";
-    public CornerStyle Style { get; set; } = CornerStyle.Bevel;
+    public CornerStyle Style { get; set; } = CornerStyle.Seam;
     [Range(-60, 60), Tooltip("Tilts the corner line (degrees). 0 = straight down.")] public float Lean { get; set; }
-    [Range(0, 80), Tooltip("Softness where the pieces meet (pixels).")] public float Blend { get; set; } = 6f;
+    [Range(0, 80), Tooltip("Softness where the pieces meet (pixels).")] public float Blend { get; set; } = 10f;
     [Range(2, 60), Tooltip("Bevel: width of the cut face (pixels).")] public float BevelWidth { get; set; } = 14f;
     [Range(0.2f, 1.5f), Tooltip("Bevel: brightness of the cut face. Empty = halfway between the left and right shades.")]
     public float? BevelShade { get; set; }
-    [Range(0, 1), Tooltip("A thin light line down the corner edge.")] public float Highlight { get; set; } = 0.25f;
-    [Range(1, 20)] public float HighlightWidth { get; set; } = 4f;
+    [Range(0, 1), Tooltip("A thin light line down the corner edge.")] public float Highlight { get; set; } = 0.2f;
+    [Range(1, 20)] public float HighlightWidth { get; set; } = 3f;
 }
 
 /// <summary>One look for the inner corners (a notch where two walls meet going in).</summary>
@@ -37,9 +37,11 @@ public sealed class InnerCornerVariant
 {
     public string Name { get; set; } = "Notch";
     [Range(-60, 60)] public float Lean { get; set; }
-    [Range(0, 80)] public float Blend { get; set; } = 8f;
+    [Range(0, 80)] public float Blend { get; set; } = 10f;
     [Range(0, 1), Tooltip("Darkening in the notch, which reads as depth.")] public float Shadow { get; set; } = 0.3f;
-    [Range(2, 80)] public float ShadowWidth { get; set; } = 26f;
+    [Range(2, 80)] public float ShadowWidth { get; set; } = 48f;
+    [Range(0, 8), Tooltip("How far down the shadow reaches before it fades away (cells). 0 = all the way down the wall.")]
+    public float ShadowDepth { get; set; } = 1.5f;
 }
 
 /// <summary>One look for where a wall ends (next to cells painted 'no wall').</summary>
@@ -159,6 +161,8 @@ public sealed class WallDef : Def
     [Range(0.2f, 1.5f)] public float RightShade { get; set; } = 0.72f;
     [Texture] public string RightTexture { get; set; } = "";
     public bool SkewFaces { get; set; } = true;
+    [Tooltip("At corners the right face lines its picture up with the left face's (mirrored at the corner), so the rock carries on round the corner instead of jumping.")]
+    public bool WrapCorners { get; set; } = true;
 
     // ---- parts with variants (the first is the default everywhere)
     public List<OuterCornerVariant> OuterCorners { get; set; } = new() { new() };
@@ -364,6 +368,12 @@ public sealed class WallPiece
     public float Skew { get; set; }
     public bool Mirror { get; set; }
     public List<ClipZone> Clips { get; } = new();
+    /// <summary>
+    /// Mirrored faces: the x of a corner to wrap the picture round (its copies are lined up so they're
+    /// the left face's picture mirrored there). Null = copies on the world grid.
+    /// </summary>
+    public float? WrapAt { get; set; }
+
     /// <summary>Faces: the screen x span of their edge (where the walkway edge they hang from runs).</summary>
     public float SpanMinX { get; set; }
     public float SpanMaxX { get; set; }
@@ -457,11 +467,14 @@ public sealed class WallPiece
         var list = new List<(Vector2[], Vector2)>();
         // Slant / warp can push a copy's corners well past its own width: look that much further out.
         int reach = (int)MathF.Ceiling(one.Max(p => MathF.Abs(p.X - Lip.X)) / w);
+        // Wrapping round a corner at x = wc: copies shifted by 2wc (mod the picture's width) are the
+        // mirror image of the left face's copies about wc.
+        float phase = WrapAt is float wc && Mirror ? 2 * wc - MathF.Floor(2 * wc / w) * w : 0;
         int k0 = (int)MathF.Floor((minX - w / 2) / w) - reach, k1 = (int)MathF.Ceiling((maxX + w / 2) / w) + reach;
         if (k1 - k0 > 80) return new() { (one, Vector2.Zero) };
         for (int k = k0; k <= k1; k++)
         {
-            float dx = k * w - Lip.X;
+            float dx = k * w + phase - Lip.X;
             var d = new Vector2(dx, EdgeSlope * dx);
             var c = one.Select(p => p + d).ToArray();
             // Only copies that reach into the span.
@@ -625,6 +638,7 @@ public static class AutoWalls
                 minX = Math.Min(minX, a); maxX = Math.Max(maxX, b);
             }
             bool cornerAtMin = false, cornerAtMax = false;
+            float? wrapOuter = null, wrapNotch = null;
             piece.SpanMinX = minX; piece.SpanMaxX = maxX;
 
             foreach (var w in run)
@@ -649,6 +663,7 @@ public static class AutoWalls
                         if (wall.Slant != 0) piece.Cells.AddRange(Around(point, wall.Depth, wall.Slant));
                         // The point is on the left face's right-hand end and the right face's left-hand end.
                         if (isLeft) cornerAtMax = true; else cornerAtMin = true;
+                        wrapOuter ??= point.X;
                         if (isLeft) cornerExtras[w] = AddOuterCornerExtras(wall, v, col, point, fade, w);
                     }
                 }
@@ -665,12 +680,15 @@ public static class AutoWalls
                         piece.Clips.Add(new ClipZone(null, point.X, KeepLeft: !isLeft, Ramp: !isLeft, v.Blend, SeamLean(wall, v.Lean), point.Y));
                         if (wall.Slant != 0) piece.Cells.AddRange(Around(point, wall.Depth, wall.Slant));
                         if (isLeft) cornerAtMin = true; else cornerAtMax = true;
+                        wrapNotch ??= point.X;
                         if (reportedInner.Add(notch))
                         {
                             junctions?.Add(new WallJunction(WallPart.InnerCorner, notch, point, wall, VariantAt(WallPart.InnerCorner, notch), up, wall.InnerCorners.Count));
                             if (v.Shadow > 0)
                             {
-                                var shadow = Strip(wall, WallPieceKind.Shadow, Around(point, wall.Depth, wall.Slant), point, v.ShadowWidth, SeamLean(wall, v.Lean), fade);
+                                // Strongest right under the notch, fading away going down (unless depth is 0).
+                                var shadowFade = v.ShadowDepth > 0 ? new EdgeFade(!up, 0, v.ShadowDepth, FadeAngle.Level).WithLine(point, 0) : fade;
+                                var shadow = Strip(wall, WallPieceKind.Shadow, Around(point, wall.Depth, wall.Slant), point, v.ShadowWidth, SeamLean(wall, v.Lean), shadowFade);
                                 shadow.Opacity = v.Shadow;
                                 overlays.Add(shadow);
                             }
@@ -752,6 +770,9 @@ public static class AutoWalls
                     }
                     junctions?.Add(new WallJunction(WallPart.BottomEdge, top, EdgeMid(w, isLeft, up) + new Vector2(0, s * (fade.Value.StartCells + fade.Value.LengthCells * 0.5f) * EdgeFade.CellPx), wall, vi, up, shapes.Count));
                 }
+
+            // The picture carries on round a corner (outer corners first: they're in front).
+            if (wall.WrapCorners && piece.Mirror) piece.WrapAt = wrapOuter ?? wrapNotch;
 
             // Trim to the edges' width (whole mask: the soft edge spills past cell borders).
             // With a slant they lean with the picture, so the face's ends follow its lines.

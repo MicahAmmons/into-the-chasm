@@ -176,6 +176,7 @@ public class TileArtTests
     {
         var t = WalkableTile(new CellCoord(10, 2));            // one walkable cell: open on both lower sides
         var (floor, walls, grey, _) = WallFloor();
+        grey.OuterCorners[0].Style = CornerStyle.Bevel;         // (new corners default to a soft seam)
         var pieces = AutoWalls.Build(t, floor, up: false, walls);
         Assert.Equal(2, pieces.Count(p => p.Kind == WallPieceKind.Face));   // a left and a right face
         Assert.All(pieces, p => Assert.Same(grey, p.Wall));    // the first wall draws automatically
@@ -213,7 +214,7 @@ public class TileArtTests
     {
         var t = WalkableTile(new CellCoord(10, 2), new CellCoord(14, 2));     // two lone cells: two outer corners
         var (floor, walls, grey, _) = WallFloor();
-        grey.OuterCorners = new() { new OuterCornerVariant { Name = "A", BevelWidth = 10 }, new OuterCornerVariant { Name = "B", BevelWidth = 30 } };
+        grey.OuterCorners = new() { new OuterCornerVariant { Name = "A", Style = CornerStyle.Bevel, BevelWidth = 10 }, new OuterCornerVariant { Name = "B", Style = CornerStyle.Bevel, BevelWidth = 30 } };
         var junctions = new List<WallJunction>();
         AutoWalls.Build(t, floor, false, walls, junctions);
         Assert.Equal(2, junctions.Count(j => j.Part == WallPart.OuterCorner));
@@ -810,5 +811,32 @@ public class RegionMaskTests
         var piece = new MonoCanvas(32, 16);
         piece.Stamp(dot, 1, 8, 1, 0, 1, 1, false, wrapX: false);                         // pieces don't wrap
         Assert.Equal(0f, piece.A[8 * 32 + 30]);
+    }
+
+    [Fact]
+    public void Right_faces_wrap_the_picture_round_outer_corners()
+    {
+        var t = TileArtTests.WalkableTile(new CellCoord(10, 2));                     // one cell: a point under it
+        var (floor, walls, grey, _) = TileArtTests.WallFloor();
+        var right = AutoWalls.Build(t, floor, false, walls).Single(p => p.Kind == WallPieceKind.Face && p.RightFace);
+        float corner = IsoGrid.CellCenter(new CellCoord(10, 2)).X;
+        Assert.Equal(corner, right.WrapAt);
+        // Mirror image about the corner: the left face's picture at corner - d is the right face's at corner + d.
+        int w = 100, h = 50;
+        var left = AutoWalls.Build(t, floor, false, walls).Single(p => p.Kind == WallPieceKind.Face && !p.RightFace);
+        float U(WallPiece p, float x)
+        {
+            foreach (var (c, off) in p.CopyOffsets(w, h, x - 200, x + 200))
+                if (x >= Math.Min(c[0].X, c[1].X) && x <= Math.Max(c[0].X, c[1].X))
+                {
+                    float u = (x - c[0].X) / (c[1].X - c[0].X);   // across this copy, in picture terms (mirrored copies run right to left)
+                    return p.Mirror ? 1 - u : u;
+                }
+            return float.NaN;
+        }
+        foreach (float d in new[] { 7f, 23f, 41f })
+            Assert.Equal(U(left, corner - d), U(right, corner + d), 2);
+        grey.WrapCorners = false;
+        Assert.Null(AutoWalls.Build(t, floor, false, walls).Single(p => p.Kind == WallPieceKind.Face && p.RightFace).WrapAt);
     }
 }

@@ -890,10 +890,21 @@ public sealed partial class MapEditorScene
         return changed;
     }
 
+    /// <summary>The wall-wide wrap setting, shown on both corner steps.</summary>
+    private bool WrapCornersRow()
+    {
+        bool wrap = _wall!.WrapCorners;
+        bool changed = ImGui.Checkbox("Wrap the rock round corners (whole wall)", ref wrap);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("The right face lines its picture up with the left face's at each corner (mirrored there),\nso the rock carries on round the corner instead of jumping. Outer corners first, then notches.");
+        if (changed) _wall.WrapCorners = wrap;
+        return changed;
+    }
+
     private bool OuterCornerFields(OuterCornerVariant v)
     {
         const float label = 120;
-        bool changed = NameRow(v.Name, n => v.Name = n);
+        bool changed = WrapCornersRow();
+        changed |= NameRow(v.Name, n => v.Name = n);
         ImGui.TextUnformatted("Style"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
         string[] styles = { "Seam (the faces meet on a line)", "Bevel (narrow cut face)" };
         int st = (int)v.Style;
@@ -917,12 +928,18 @@ public sealed partial class MapEditorScene
     private bool InnerCornerFields(InnerCornerVariant v)
     {
         const float label = 120;
-        bool changed = NameRow(v.Name, n => v.Name = n);
+        bool changed = WrapCornersRow();
+        changed |= NameRow(v.Name, n => v.Name = n);
         changed |= SliderRow("Lean", label, () => v.Lean, x => v.Lean = x, -60, 60, "%.0f deg");
         changed |= SliderRow("Softness", label, () => v.Blend, x => v.Blend = x, 0, 80, "%.0f px");
         changed |= SliderRow("Shadow", label, () => v.Shadow, x => v.Shadow = x, 0, 1, "%.2f");
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Darkening in the notch: makes it read as going in.");
-        if (v.Shadow > 0) changed |= SliderRow("Shadow width", label, () => v.ShadowWidth, x => v.ShadowWidth = x, 2, 80, "%.0f px");
+        if (v.Shadow > 0)
+        {
+            changed |= SliderRow("Shadow width", label, () => v.ShadowWidth, x => v.ShadowWidth = x, 2, 80, "%.0f px");
+            changed |= SliderRow("Shadow depth", label, () => v.ShadowDepth, x => v.ShadowDepth = x, 0, 8, v.ShadowDepth <= 0 ? "all the way down" : "%.1f cells");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("How far down the shadow reaches before fading away. 0 = all the way down the wall.");
+        }
         return changed;
     }
 
