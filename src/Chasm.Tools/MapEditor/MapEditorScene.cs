@@ -227,6 +227,15 @@ public sealed partial class MapEditorScene : Scene
             }
             if (parts.Contains("swap")) _swapMode = true;
             if (parts.Contains("eyedrop")) Eyedropper.Start("##devtest");
+            // Corner looks on the floor's first wall down, in memory only (for comparison screenshots).
+            if (_floor?.WallsDown.FirstOrDefault() is { } cw && Services.Defs.TryGet<WallDef>(cw.Wall, out var cwd))
+            {
+                if (parts.Contains("nowrap")) cwd.WrapCorners = false;
+                if (parts.Contains("softseam")) foreach (var o in cwd.OuterCorners) { o.Style = CornerStyle.Seam; o.Blend = 10; o.Highlight = 0.2f; o.HighlightWidth = 3; }
+                if (parts.Contains("softnotch")) foreach (var n in cwd.InnerCorners) { n.Blend = 10; n.Shadow = 0.3f; n.ShadowWidth = 48; n.ShadowDepth = 1.5f; }
+                if (parts.FirstOrDefault(x => x.StartsWith("wslant=")) is { } wsl && float.TryParse(wsl[7..], System.Globalization.CultureInfo.InvariantCulture, out float wslv)) cwd.Slant = wslv;
+                Services.TileVisuals.InvalidateAll();
+            }
             if (parts.FirstOrDefault(x => x.StartsWith("gofloor=")) is { } gf && int.TryParse(gf[8..], out int gfn)
                 && Services.Defs.All<FloorDef>().FirstOrDefault(f => f.Number == gfn && !f.Archived) is { } gfl) GoToFloor(gfl);
             // edges: the Edges page (first entry open). edge=<id>[:estep=<n>][:edgestroke][:newedge]: the edge builder.
