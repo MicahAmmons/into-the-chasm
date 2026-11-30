@@ -109,7 +109,7 @@ public sealed class TileVisuals : IDisposable
     public TileBake? Get(TileDef tile, FloorDef? floor = null)
     {
         floor ??= FloorOf(tile);
-        if (tile.PaintRegions.Count == 0 && (floor is null || floor.WallsDown.Count + floor.WallsUp.Count + floor.GroundWalkable.Count + floor.GroundUnwalkable.Count == 0)) return null;
+        if (tile.PaintRegions.Count == 0 && (floor is null || floor.WallsDown.Count + floor.WallsUp.Count + floor.GroundWalkable.Count + floor.GroundUnwalkable.Count + floor.Edges.Count == 0)) return null;
         string key = Key(tile);
         var node = _bakes.First;
         while (node is not null && node.Value.key != key) node = node.Next;
@@ -211,6 +211,79 @@ public sealed class TileVisuals : IDisposable
             });
         }
         foreach (var piece in walls.Where(p => p.Rim)) { DrawWallPiece(piece, 0, target); any = true; }
+        if (layer == PaintLayer.BehindCharacters) any |= DrawEdges(tile, floor, target);
+        return any;
+    }
+
+    // ------------------------------------------------------------------ edges
+
+    /// <summary>Edge prefabs are looked up here; editors can slip in an unsaved one.</summary>
+    public Func<string, EdgePrefabDef?>? EdgeOverride { get; set; }
+    /// <summary>Edge pictures are looked up here; editors can slip in ones being painted.</summary>
+    public Func<string, Texture2D?>? EdgeTextureOverride { get; set; }
+
+    private EdgePrefabDef? FindEdge(string id) =>
+        EdgeOverride?.Invoke(id) ?? (_defs.TryGet<EdgePrefabDef>(id, out var e) ? e : null);
+
+    private Texture2D? EdgeTexture(string key) =>
+        EdgeTextureOverride?.Invoke(key) ?? (string.IsNullOrEmpty(key) || !_textures.Exists(key) ? null : _textures.Get(key));
+
+    /// <summary>The floor's edges (all of them, in list order) along the tile's walkway edges.</summary>
+    private bool DrawEdges(TileDef tile, FloorDef? floor, RenderTarget2D target)
+    {
+        if (floor is null || floor.Edges.Count == 0) return false;
+        var spots = EdgeMap.Build(tile);
+        if (spots.Count == 0) return false;
+        _device.SetRenderTarget(target);
+        bool any = false;
+        foreach (var look in floor.Edges.Where(e => e.Enabled))
+            if (FindEdge(look.Prefab) is { } prefab) any |= DrawEdgeSpots(spots, prefab, look);
+        return any;
+    }
+
+    /// <summary>
+    /// One edge prefab along the given spots, into whatever render target is set: runs stretched
+    /// along each edge line, repeated every picture-width (fixed to the world, so tiles line up),
+    /// then corners and ends on top, each placed once at its point.
+    /// </summary>
+    public bool DrawEdgeSpots(IEnumerable<EdgeSpot> spots, EdgePrefabDef prefab, FloorEdge look, Rectangle? into = null)
+    {
+        bool any = false;
+        float sc = Math.Max(0.05f, look.Scale);
+        foreach (var s in spots.OrderBy(s => s.Part == EdgePart.Run ? 0 : 1))
+        {
+            if (s.Up ? !look.Up : !look.Down) continue;
+            var pic = prefab.Side(s.Up).Get(s.Part);
+            if (EdgeTexture(pic.Texture) is not { } tex) continue;
+            float w = tex.Width * sc, h = tex.Height * sc, anchor = pic.Anchor, off = look.OffsetY;
+            if (s.Part == EdgePart.Run)
+            {
+                float slope = (s.B.Y - s.A.Y) / Math.Max(0.001f, s.B.X - s.A.X);
+                bool mirror = s.Mirror && prefab.MirrorRightRuns;
+                // Split at the picture's repeats so each bit draws its own slice of the picture.
+                for (float x0 = s.A.X; x0 < s.B.X - 0.01f;)
+                {
+                    float next = (MathF.Floor(x0 / w + 1e-4f) + 1) * w, x1 = Math.Min(next, s.B.X);
+                    float u0 = x0 / w - MathF.Floor(x0 / w + 1e-4f), u1 = u0 + (x1 - x0) / w;
+                    if (mirror) { u0 = 1 - u0; u1 = 1 - u1; }
+                    float a = x0, b = x1;
+                    DrawMesh(tex, (u, v) =>
+                    {
+                        float x = a + u * (b - a);
+                        return new System.Numerics.Vector2(x, s.A.Y + slope * (x - s.A.X) + (v - anchor) * h + off);
+                    }, look.Tint, false, false, look.Opacity, into, u0, u1);
+                    x0 = x1;
+                }
+            }
+            else
+            {
+                var p = s.A;
+                float top = p.Y - anchor * h + off;
+                var c = new[] { new System.Numerics.Vector2(p.X - w / 2, top), new(p.X + w / 2, top), new(p.X + w / 2, top + h), new(p.X - w / 2, top + h) };
+                DrawQuad(tex, c, look.Tint, s.Mirror, false, look.Opacity, into);
+            }
+            any = true;
+        }
         return any;
     }
 

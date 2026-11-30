@@ -793,4 +793,22 @@ public class RegionMaskTests
         var notch = TileArtTests.WalkableTile(new CellCoord(9, 2), new CellCoord(10, 1));
         Assert.Single(EdgeMap.Build(notch), s => !s.Up && s.Part == EdgePart.InnerCorner);
     }
+
+    [Fact]
+    public void Brush_stamps_composite_and_wrap_for_runs()
+    {
+        var dot = new MonoCanvas(8, 8);
+        Array.Fill(dot.A, 1f); Array.Fill(dot.V, 1f);
+        var run = new MonoCanvas(32, 16);
+        run.Stamp(dot, 1, 8, 1, 0, tone: 0.5f, opacity: 1, erase: false, wrapX: true);   // half off the left side
+        Assert.True(run.A[8 * 32 + 1] > 0.99f);                                          // drawn where it is
+        Assert.True(run.A[8 * 32 + 30] > 0.99f);                                         // and wrapped to the right side
+        Assert.Equal(0.5f, run.V[8 * 32 + 1], 2);                                        // grey times the tone
+        Assert.Equal(0f, run.A[8 * 32 + 15]);
+        run.Stamp(dot, 1, 8, 1, 0, 1, 0.5f, erase: true, wrapX: true);                   // half-strength eraser
+        Assert.Equal(0.5f, run.A[8 * 32 + 1], 2);
+        var piece = new MonoCanvas(32, 16);
+        piece.Stamp(dot, 1, 8, 1, 0, 1, 1, false, wrapX: false);                         // pieces don't wrap
+        Assert.Equal(0f, piece.A[8 * 32 + 30]);
+    }
 }

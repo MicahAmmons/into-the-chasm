@@ -27,6 +27,8 @@ public static class DemoContent
         floor.WallsDown = new() { new FloorWall { Wall = wall.Id } };
         floor.WallsUp = new();
         floor.WallDownFade = new WallFade { Start = 1f, Length = 1.5f, Angle = FadeAngle.Auto };
+        // The starter edge (--generate-edges) along the walkway's edges, if it's there.
+        floor.Edges = reg.Exists(typeof(EdgePrefabDef), "grass_fringe") ? new() { new FloorEdge { Prefab = "grass_fringe" } } : new();
         floor.Materials = new()
         {
             new MaterialDef { Id = "grass", Name = "Grass", Texture = "placeholder/textures/grass.png", Kind = MaterialKind.General },

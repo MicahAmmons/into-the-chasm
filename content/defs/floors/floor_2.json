@@ -125,5 +125,17 @@
       "Prefab": "dirt_path"
     }
   ],
-  "GroundUnwalkable": []
+  "GroundUnwalkable": [],
+  "Edges": [
+    {
+      "Prefab": "grass_fringe",
+      "Enabled": true,
+      "Tint": "#6fae4a",
+      "Scale": 1,
+      "Opacity": 1,
+      "OffsetY": 0,
+      "Down": true,
+      "Up": true
+    }
+  ]
 }
