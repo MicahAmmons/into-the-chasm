@@ -839,4 +839,18 @@ public class RegionMaskTests
         grey.WrapCorners = false;
         Assert.Null(AutoWalls.Build(t, floor, false, walls).Single(p => p.Kind == WallPieceKind.Face && p.RightFace).WrapAt);
     }
+
+    [Fact]
+    public void A_slanted_wall_is_not_cut_where_it_runs_off_the_tile()
+    {
+        // A walkway along r = 8 from the tile's left border to q = first + 4: its lower-left face
+        // runs off the tile on the left.
+        int first = Enumerable.Range(-40, 80).First(q => IsoGrid.InTile(new CellCoord(q, 8)) && IsoGrid.InTile(new CellCoord(q, 9)));
+        var t = TileArtTests.WalkableTile(Enumerable.Range(first, 5).Select(q => new CellCoord(q, 8)).ToArray());
+        var (floor, walls, grey, _) = TileArtTests.WallFloor();
+        grey.Slant = 0.3f;
+        var face = AutoWalls.Build(t, floor, false, walls).First(p => p.Kind == WallPieceKind.Face && !p.RightFace && p.Cells.Contains(new CellCoord(first, 9)));
+        var cuts = face.Clips.Where(c => !c.Ramp && c.Blend == 0 && c.Lean != 0).ToList();
+        Assert.DoesNotContain(cuts, c => MathF.Abs(c.X - (face.SpanMinX - 0.5f)) < 1);   // no slanted cut at the border
+    }
 }
