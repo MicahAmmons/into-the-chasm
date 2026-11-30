@@ -765,4 +765,50 @@ public class RegionMaskTests
         Assert.True(At(128 + 20, inside) < 0.01f);                            // and again two cells on
         Assert.True(At(20, inside + 200) < 0.01f);                            // below the band: its last row carries on
     }
+
+    [Fact]
+    public void Edges_are_found_with_their_corners_and_ends()
+    {
+        // One walkable cell: two lower edges meeting at its bottom point, two upper ones at its top.
+        var one = TileArtTests.WalkableTile(new CellCoord(10, 2));
+        var spots = EdgeMap.Build(one);
+        foreach (bool up in new[] { false, true })
+        {
+            var side = spots.Where(s => s.Up == up).ToList();
+            Assert.Equal(2, side.Count(s => s.Part == EdgePart.Run));
+            var corner = Assert.Single(side, s => s.Part == EdgePart.OuterCorner);
+            var p = IsoGrid.CellCenter(new CellCoord(10, 2));
+            Assert.Equal(p.Y + (up ? -IsoGrid.HalfH : IsoGrid.HalfH), corner.A.Y);
+            Assert.Equal(2, side.Count(s => s.Part == EdgePart.End));          // its left and right points
+            Assert.Single(side, s => s.Part == EdgePart.End && s.Mirror);       // one stops on its left
+        }
+        // A strip along q: one long lower-left edge (runs carry straight on, no corners in between).
+        var strip = TileArtTests.WalkableTile(new CellCoord(9, 2), new CellCoord(10, 2), new CellCoord(11, 2));
+        var down = EdgeMap.Build(strip).Where(s => !s.Up).ToList();
+        Assert.Equal(4, down.Count(s => s.Part == EdgePart.Run));                // 3 lower-left + the last cell's lower-right
+        Assert.Single(down, s => s.Part == EdgePart.OuterCorner);               // under (11,2)
+        Assert.Equal(2, down.Count(s => s.Part == EdgePart.End));
+        Assert.Empty(down.Where(s => s.Part == EdgePart.InnerCorner));
+        // A notch between two walkway cells: an inner corner.
+        var notch = TileArtTests.WalkableTile(new CellCoord(9, 2), new CellCoord(10, 1));
+        Assert.Single(EdgeMap.Build(notch), s => !s.Up && s.Part == EdgePart.InnerCorner);
+    }
+
+    [Fact]
+    public void Brush_stamps_composite_and_wrap_for_runs()
+    {
+        var dot = new MonoCanvas(8, 8);
+        Array.Fill(dot.A, 1f); Array.Fill(dot.V, 1f);
+        var run = new MonoCanvas(32, 16);
+        run.Stamp(dot, 1, 8, 1, 0, tone: 0.5f, opacity: 1, erase: false, wrapX: true);   // half off the left side
+        Assert.True(run.A[8 * 32 + 1] > 0.99f);                                          // drawn where it is
+        Assert.True(run.A[8 * 32 + 30] > 0.99f);                                         // and wrapped to the right side
+        Assert.Equal(0.5f, run.V[8 * 32 + 1], 2);                                        // grey times the tone
+        Assert.Equal(0f, run.A[8 * 32 + 15]);
+        run.Stamp(dot, 1, 8, 1, 0, 1, 0.5f, erase: true, wrapX: true);                   // half-strength eraser
+        Assert.Equal(0.5f, run.A[8 * 32 + 1], 2);
+        var piece = new MonoCanvas(32, 16);
+        piece.Stamp(dot, 1, 8, 1, 0, 1, 1, false, wrapX: false);                         // pieces don't wrap
+        Assert.Equal(0f, piece.A[8 * 32 + 30]);
+    }
 }

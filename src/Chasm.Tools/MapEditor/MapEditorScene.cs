@@ -28,7 +28,7 @@ namespace Chasm.Tools.MapEditor;
 public sealed partial class MapEditorScene : Scene
 {
     private enum Tool { Select, Walkable, PlayerStarts, EnemySpawns, PaintTexture, PlaceProp, Interaction }
-    private enum Panel { Selection, FloorProperties, FloorTextures, Walls, Clouds, Reference, TileSettings, Prefab, WallEdit, Ground, GroundEdit }
+    private enum Panel { Selection, FloorProperties, FloorTextures, Walls, Clouds, Reference, TileSettings, Prefab, WallEdit, Ground, GroundEdit, Edges, EdgeEdit }
 
     private const int LeftW = 310, RightW = 480, MenuH = 24, StatusH = 28;
 
@@ -226,6 +226,22 @@ public sealed partial class MapEditorScene : Scene
                 if (parts.FirstOrDefault(x => x.StartsWith("glayer=")) is { } gl) _openGroundLayer = gl[7..];
             }
             if (parts.Contains("swap")) _swapMode = true;
+            if (parts.Contains("eyedrop")) Eyedropper.Start("##devtest");
+            if (parts.FirstOrDefault(x => x.StartsWith("gofloor=")) is { } gf && int.TryParse(gf[8..], out int gfn)
+                && Services.Defs.All<FloorDef>().FirstOrDefault(f => f.Number == gfn && !f.Archived) is { } gfl) GoToFloor(gfl);
+            // edges: the Edges page (first entry open). edge=<id>[:estep=<n>][:edgestroke][:newedge]: the edge builder.
+            if (parts.Contains("edges")) { _panel = Panel.Edges; _openEdgeEntry = 0; }
+            if (parts.Contains("newedge")) StartNewEdge();
+            if (parts.FirstOrDefault(x => x.StartsWith("edge=")) is { } ed && Services.Defs.TryGet<EdgePrefabDef>(ed[5..], out var edDev)) OpenEdgeEditor(edDev, isNew: false);
+            if (_edge is not null && parts.FirstOrDefault(x => x.StartsWith("estep=")) is { } es && int.TryParse(es[6..], out int esi)) _edgeStep = (EdgeStep)esi;
+            if (_edge is not null && parts.Contains("edgetest")) { _previewOnTile = false; BuildEdgePreview(); }
+            if (_edge is not null && parts.Contains("edgestroke") && PartOf(_edgeStep) is { } ept && Brush("brushes/flowers.png") is { } fb)
+            {
+                // A scripted stroke along the first edge of this kind: flowers.
+                var sp = _edgeSpots.First(s => s.Up == ept.up && s.Part == ept.part);
+                for (int k = 0; k < 6; k++) EdgeDab(ept, fb, new Vector2(sp.A.X + (sp.B.X - sp.A.X) * k / 6f, sp.A.Y + (sp.B.Y - sp.A.Y) * k / 6f - 6), erase: false);
+            }
+            if (_edge is not null && parts.Contains("edgesave")) { if (string.IsNullOrWhiteSpace(_edge.Name)) _edge.Name = "Test edge"; SaveEdge(); }
             if (parts.Contains("bench")) _bench = true;
             if (parts.Contains("slider")) { _bench = true; _benchSlider = true; }
             if (parts.Contains("selectall")) foreach (var c in IsoGrid.AllCells.Where(c => _tile.Walkable[c])) _selection.Add(c);
@@ -242,6 +258,15 @@ public sealed partial class MapEditorScene : Scene
         Art.ArtLibrary.KeysMoved -= OnArtMoved;
         if (_tile is not null && _history.Count > 0) WriteRecovery();
         DisposeNeighbours();
+    }
+
+    private int _dirtyFrames;
+    private static void DiffLog(string what, string a, string b)
+    {
+        var la = a.Split('\n'); var lb = b.Split('\n');
+        for (int i = 0; i < Math.Min(la.Length, lb.Length); i++)
+            if (la[i] != lb[i]) { Console.WriteLine($"[dirty] {what} line {i}: '{la[i].Trim()}' -> '{lb[i].Trim()}'"); return; }
+        Console.WriteLine($"[dirty] {what}: lengths {la.Length} vs {lb.Length}");
     }
 
     private Action<CellCoord>? _cellPick;
@@ -575,6 +600,13 @@ public sealed partial class MapEditorScene : Scene
                 Console.WriteLine($"[bench] average bake {Chasm.Game.World.TileVisuals.TicksToMs(_benchTotal) / 30:0.0} ms  (walls {Chasm.Game.World.TileVisuals.TicksToMs(tv.WallsTicks) / 30:0.0} ms, masks {Chasm.Game.World.TileVisuals.TicksToMs(tv.MaskTicks) / 30:0.0} ms), {_benchRedrawn / 30.0:0.0} piece(s) redrawn per bake");
         }
         // Sliders / drags in progress: let the tile bake skip frames so the editor stays smooth.
+        if (Environment.GetEnvironmentVariable("CHASM_DIRTYLOG") is not null && ++_dirtyFrames % 30 == 0 && _tile is not null)
+        {
+            string tj = TileJson();
+            Console.WriteLine($"[dirty] f{_dirtyFrames} tileChanged={(!_isNewTile && tj != _savedTileJson)} floorDirty={FloorDirty} hasUnsaved={HasUnsaved}");
+            if (FloorDirty) DiffLog("floor", _savedFloorJson, ChasmJson.Serialize(_floor!));
+            if (!_isNewTile && tj != _savedTileJson) DiffLog("tile", _savedTileJson, tj);
+        }
         // Clouds hold still while you draw a wall end (their motion made strokes look stuttery).
         Services.CloudsPaused = CapDrawing;
         Services.TileVisuals.LiveEditing = ImGui.IsAnyItemActive() || (_dragMode is not null) || _nudgeDragging || _sheetHandle >= 0 || _prefabHandle >= 0 || _lastStroke is not null;
@@ -732,6 +764,15 @@ public sealed partial class MapEditorScene : Scene
         if (ImGui.MenuItem("New tile")) Guard(NewTile);
         if (ImGui.MenuItem("Open...")) Guard(() => { _tile = null; });
         if (ImGui.MenuItem("Save", "Ctrl+S", false, _tile is not null)) Save();
+        // Moving a tile between floors is its own command (the Floor picker goes to a floor).
+        if (_tile is not null && !_isNewTile && ImGui.BeginMenu("Move this tile to floor"))
+        {
+            foreach (var f in Services.Defs.All<FloorDef>().Where(f => !f.Archived).OrderBy(f => f.Number))
+                if (ImGui.MenuItem($"Floor {f.Number}: {f.DisplayName}##mv{f.Id}", null, _floor?.Id == f.Id, _floor?.Id != f.Id)) MoveTileToFloor(f);
+            ImGui.Separator();
+            if (ImGui.MenuItem("No floor (sketch)", null, _floor is null, _floor is not null)) MoveTileToFloor(null);
+            ImGui.EndMenu();
+        }
         if (ImGui.MenuItem("Undo", "Ctrl+Z", false, _historyIndex > 0)) Undo();
         if (ImGui.MenuItem("Redo", "Ctrl+Y", false, _historyIndex < _history.Count - 1)) Redo();
         if (ImGui.MenuItem("Revert to saved", null, false, _tile is not null && !_isNewTile && HasUnsaved))

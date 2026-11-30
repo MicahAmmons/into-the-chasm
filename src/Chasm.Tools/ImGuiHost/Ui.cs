@@ -6,6 +6,34 @@ namespace Chasm.Tools.ImGuiHost;
 /// <summary>Small helpers that give every tool the same clean look.</summary>
 public static class Ui
 {
+    /// <summary>Width the eyedropper ("Pick") button takes after a colour box (leave this much room).</summary>
+    public const float PickWidth = 46;
+
+    /// <summary>
+    /// A colour box with an eyedropper beside it: "Pick", then click anywhere in the window to copy
+    /// the colour under the cursor (Esc or right-click cancels). Like Procreate's eyedropper.
+    /// </summary>
+    public static bool ColorEdit3(string id, ref Num.Vector3 col, ImGuiColorEditFlags flags = ImGuiColorEditFlags.None)
+    {
+        bool changed = ImGui.ColorEdit3(id, ref col, flags);
+        ImGui.SameLine(0, 4);
+        if (ImGui.Button("Pick" + id, new Num.Vector2(PickWidth - 4, 0))) Eyedropper.Start(id);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Eyedropper: click anywhere on the screen to copy that colour.\nEsc or right-click to cancel.");
+        if (Eyedropper.TakeResult(id, out var picked)) { col = picked; changed = true; }
+        return changed;
+    }
+
+    /// <summary><see cref="ColorEdit3"/> with transparency (a picked colour keeps the current transparency).</summary>
+    public static bool ColorEdit4(string id, ref Num.Vector4 col, ImGuiColorEditFlags flags = ImGuiColorEditFlags.None)
+    {
+        bool changed = ImGui.ColorEdit4(id, ref col, flags);
+        ImGui.SameLine(0, 4);
+        if (ImGui.Button("Pick" + id, new Num.Vector2(PickWidth - 4, 0))) Eyedropper.Start(id);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Eyedropper: click anywhere on the screen to copy that colour.\nEsc or right-click to cancel.");
+        if (Eyedropper.TakeResult(id, out var picked)) { col = new Num.Vector4(picked, col.W); changed = true; }
+        return changed;
+    }
+
     public static ImFontPtr HeaderFont;
     public static ImFontPtr TitleFont;
 
@@ -151,5 +179,64 @@ public static class Ui
     {
         var d = ImGui.GetIO().DisplaySize;
         return new Num.Vector2(Math.Min(w, d.X - 40), Math.Min(h, d.Y - 70));
+    }
+}
+
+/// <summary>
+/// The screen eyedropper behind <see cref="Ui.ColorEdit3"/>: while it's on, a see-through layer
+/// covers the window (so clicks go to it, not to whatever is underneath), a swatch follows the
+/// cursor showing the colour under it, left-click takes it, Esc or right-click cancels. The colour
+/// is read from the finished frame (map and panels alike) after everything is drawn.
+/// </summary>
+public static class Eyedropper
+{
+    private static string? _for;
+    private static string? _doneFor;
+    private static Num.Vector3 _done;
+
+    public static bool Active => _for is not null;
+    /// <summary>The colour under the cursor (read after the last frame was drawn).</summary>
+    public static Num.Vector3 Under { get; internal set; }
+
+    public static void Start(string id) { _for = id; _doneFor = null; }
+
+    public static void Cancel() => _for = null;
+
+    public static bool TakeResult(string id, out Num.Vector3 col)
+    {
+        col = _done;
+        if (_doneFor != id) return false;
+        _doneFor = null;
+        return true;
+    }
+
+    /// <summary>Called inside the ImGui frame: the layer, the swatch and the clicks.</summary>
+    public static void Overlay()
+    {
+        if (_for is null) return;
+        var io = ImGui.GetIO();
+        ImGui.SetNextWindowPos(Num.Vector2.Zero);
+        ImGui.SetNextWindowSize(io.DisplaySize);
+        ImGui.SetNextWindowFocus();
+        ImGui.Begin("##eyedropper", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove);
+        var m = io.MousePos;
+        var dl = ImGui.GetForegroundDrawList();
+        // The swatch sits off to the side of the cursor so it never covers the pixel being read.
+        var at = m + new Num.Vector2(22, 22);
+        if (at.X + 214 > io.DisplaySize.X) at.X = m.X - 236;
+        if (at.Y + 64 > io.DisplaySize.Y) at.Y = m.Y - 86;
+        uint col = ImGui.GetColorU32(new Num.Vector4(Under, 1));
+        dl.AddRectFilled(at, at + new Num.Vector2(214, 64), ImGui.GetColorU32(new Num.Vector4(0.08f, 0.09f, 0.12f, 0.92f)), 6);
+        dl.AddRectFilled(at + new Num.Vector2(8, 8), at + new Num.Vector2(56, 56), col, 4);
+        dl.AddRect(at + new Num.Vector2(8, 8), at + new Num.Vector2(56, 56), 0xFFFFFFFF, 4);
+        string hex = $"#{(int)(Under.X * 255):x2}{(int)(Under.Y * 255):x2}{(int)(Under.Z * 255):x2}";
+        dl.AddText(at + new Num.Vector2(66, 10), 0xFFFFFFFF, hex);
+        dl.AddText(at + new Num.Vector2(66, 32), 0xFFB0B4C0, "click: pick  Esc: cancel");
+        // A small crosshair on the pixel.
+        dl.AddCircle(m, 7, 0xFFFFFFFF, 16, 1.5f);
+        dl.AddCircle(m, 8.5f, 0xFF000000, 16, 1f);
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _done = Under; _doneFor = _for; _for = null; }
+        else if (ImGui.IsMouseClicked(ImGuiMouseButton.Right) || ImGui.IsKeyPressed(ImGuiKey.Escape)) _for = null;
+        ImGui.End();
     }
 }

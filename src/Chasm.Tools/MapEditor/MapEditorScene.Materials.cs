@@ -58,8 +58,8 @@ public sealed partial class MapEditorScene
         // Tint: colour wheel picker.
         ImGui.TextUnformatted("Tint"); ImGui.SameLine(label);
         var col = HexToColor(m.Tint);
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 70);
-        if (ImGui.ColorEdit3("##tint", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex | ImGuiColorEditFlags.InputRGB))
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 70 - Ui.PickWidth);
+        if (Ui.ColorEdit3("##tint", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex | ImGuiColorEditFlags.InputRGB))
         {
             m.Tint = ColorToHex(col); changed = true;
         }

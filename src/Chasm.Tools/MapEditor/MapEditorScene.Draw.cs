@@ -27,6 +27,7 @@ public sealed partial class MapEditorScene
         var t = _tile;
         if (_panel == Panel.WallEdit && _previewTile is not null && _wall is not null) { DrawWallPreview(batch); return; }
         if (_panel == Panel.GroundEdit && _previewTile is not null && _ground is not null) { DrawGroundPreview(batch); return; }
+        if (_panel == Panel.EdgeEdit && _previewTile is not null && _edge is not null) { DrawEdgePreview(batch); return; }
         if (_gameView)
         {
             // As the game shows it: art, props and clouds only.

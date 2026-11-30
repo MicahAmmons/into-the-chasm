@@ -1,0 +1,45 @@
+{
+  "Id": "grass_fringe",
+  "Name": "Grass fringe",
+  "Category": "Grass",
+  "Down": {
+    "Run": {
+      "Texture": "edges/grass_fringe/down_run.png",
+      "Anchor": 0.5
+    },
+    "End": {
+      "Texture": "edges/grass_fringe/down_end.png",
+      "Anchor": 0.5
+    },
+    "OuterCorner": {
+      "Texture": "edges/grass_fringe/down_outer.png",
+      "Anchor": 0.5
+    },
+    "InnerCorner": {
+      "Texture": "edges/grass_fringe/down_inner.png",
+      "Anchor": 0.5
+    }
+  },
+  "Up": {
+    "Run": {
+      "Texture": "edges/grass_fringe/up_run.png",
+      "Anchor": 0.7
+    },
+    "End": {
+      "Texture": "edges/grass_fringe/up_end.png",
+      "Anchor": 0.55
+    },
+    "OuterCorner": {
+      "Texture": "edges/grass_fringe/up_outer.png",
+      "Anchor": 0.55
+    },
+    "InnerCorner": {
+      "Texture": "edges/grass_fringe/up_inner.png",
+      "Anchor": 0.55
+    }
+  },
+  "MirrorRightRuns": true,
+  "PreviewTint": "#6fae4a",
+  "Approved": [],
+  "Notes": "Starter edge, painted with the premade brushes. Edit it in the edge builder, or use it as a base."
+}

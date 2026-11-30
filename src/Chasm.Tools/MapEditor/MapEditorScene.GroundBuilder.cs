@@ -44,7 +44,7 @@ public sealed partial class MapEditorScene
     };
 
     private bool InBuilderPreview => _previewTile is not null &&
-        ((_panel == Panel.WallEdit && _wall is not null) || (_panel == Panel.GroundEdit && _ground is not null));
+        ((_panel == Panel.WallEdit && _wall is not null) || (_panel == Panel.GroundEdit && _ground is not null) || (_panel == Panel.EdgeEdit && _edge is not null));
 
     private void StartNewGround()
     {
@@ -283,8 +283,8 @@ public sealed partial class MapEditorScene
         if (string.IsNullOrEmpty(l.Texture)) Ui.Colored(Ui.Warn, "Pick a texture.");
         ImGui.TextUnformatted("Tint"); ImGui.SameLine(label);
         var col = HexToColor(l.Tint);
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 64);
-        if (ImGui.ColorEdit3("##gtint", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex)) { l.Tint = ColorToHex(col); changed = true; }
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 64 - Ui.PickWidth);
+        if (Ui.ColorEdit3("##gtint", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex)) { l.Tint = ColorToHex(col); changed = true; }
         ImGui.SameLine(0, 4);
         if (ImGui.Button("Reset##gt")) { l.Tint = "#ffffff"; changed = true; }
         changed |= SliderRow("Opacity", label, () => l.Opacity, x => l.Opacity = x, 0, 1, "%.2f");

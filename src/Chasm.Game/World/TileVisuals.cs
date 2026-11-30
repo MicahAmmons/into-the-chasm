@@ -109,7 +109,7 @@ public sealed class TileVisuals : IDisposable
     public TileBake? Get(TileDef tile, FloorDef? floor = null)
     {
         floor ??= FloorOf(tile);
-        if (tile.PaintRegions.Count == 0 && (floor is null || floor.WallsDown.Count + floor.WallsUp.Count + floor.GroundWalkable.Count + floor.GroundUnwalkable.Count == 0)) return null;
+        if (tile.PaintRegions.Count == 0 && (floor is null || floor.WallsDown.Count + floor.WallsUp.Count + floor.GroundWalkable.Count + floor.GroundUnwalkable.Count + floor.Edges.Count == 0)) return null;
         string key = Key(tile);
         var node = _bakes.First;
         while (node is not null && node.Value.key != key) node = node.Next;
@@ -211,6 +211,79 @@ public sealed class TileVisuals : IDisposable
             });
         }
         foreach (var piece in walls.Where(p => p.Rim)) { DrawWallPiece(piece, 0, target); any = true; }
+        if (layer == PaintLayer.BehindCharacters) any |= DrawEdges(tile, floor, target);
+        return any;
+    }
+
+    // ------------------------------------------------------------------ edges
+
+    /// <summary>Edge prefabs are looked up here; editors can slip in an unsaved one.</summary>
+    public Func<string, EdgePrefabDef?>? EdgeOverride { get; set; }
+    /// <summary>Edge pictures are looked up here; editors can slip in ones being painted.</summary>
+    public Func<string, Texture2D?>? EdgeTextureOverride { get; set; }
+
+    private EdgePrefabDef? FindEdge(string id) =>
+        EdgeOverride?.Invoke(id) ?? (_defs.TryGet<EdgePrefabDef>(id, out var e) ? e : null);
+
+    private Texture2D? EdgeTexture(string key) =>
+        EdgeTextureOverride?.Invoke(key) ?? (string.IsNullOrEmpty(key) || !_textures.Exists(key) ? null : _textures.Get(key));
+
+    /// <summary>The floor's edges (all of them, in list order) along the tile's walkway edges.</summary>
+    private bool DrawEdges(TileDef tile, FloorDef? floor, RenderTarget2D target)
+    {
+        if (floor is null || floor.Edges.Count == 0) return false;
+        var spots = EdgeMap.Build(tile);
+        if (spots.Count == 0) return false;
+        _device.SetRenderTarget(target);
+        bool any = false;
+        foreach (var look in floor.Edges.Where(e => e.Enabled))
+            if (FindEdge(look.Prefab) is { } prefab) any |= DrawEdgeSpots(spots, prefab, look);
+        return any;
+    }
+
+    /// <summary>
+    /// One edge prefab along the given spots, into whatever render target is set: runs stretched
+    /// along each edge line, repeated every picture-width (fixed to the world, so tiles line up),
+    /// then corners and ends on top, each placed once at its point.
+    /// </summary>
+    public bool DrawEdgeSpots(IEnumerable<EdgeSpot> spots, EdgePrefabDef prefab, FloorEdge look, Rectangle? into = null)
+    {
+        bool any = false;
+        float sc = Math.Max(0.05f, look.Scale);
+        foreach (var s in spots.OrderBy(s => s.Part == EdgePart.Run ? 0 : 1))
+        {
+            if (s.Up ? !look.Up : !look.Down) continue;
+            var pic = prefab.Side(s.Up).Get(s.Part);
+            if (EdgeTexture(pic.Texture) is not { } tex) continue;
+            float w = tex.Width * sc, h = tex.Height * sc, anchor = pic.Anchor, off = look.OffsetY;
+            if (s.Part == EdgePart.Run)
+            {
+                float slope = (s.B.Y - s.A.Y) / Math.Max(0.001f, s.B.X - s.A.X);
+                bool mirror = s.Mirror && prefab.MirrorRightRuns;
+                // Split at the picture's repeats so each bit draws its own slice of the picture.
+                for (float x0 = s.A.X; x0 < s.B.X - 0.01f;)
+                {
+                    float next = (MathF.Floor(x0 / w + 1e-4f) + 1) * w, x1 = Math.Min(next, s.B.X);
+                    float u0 = x0 / w - MathF.Floor(x0 / w + 1e-4f), u1 = u0 + (x1 - x0) / w;
+                    if (mirror) { u0 = 1 - u0; u1 = 1 - u1; }
+                    float a = x0, b = x1;
+                    DrawMesh(tex, (u, v) =>
+                    {
+                        float x = a + u * (b - a);
+                        return new System.Numerics.Vector2(x, s.A.Y + slope * (x - s.A.X) + (v - anchor) * h + off);
+                    }, look.Tint, false, false, look.Opacity, into, u0, u1, grid: 1);
+                    x0 = x1;
+                }
+            }
+            else
+            {
+                var p = s.A;
+                float top = p.Y - anchor * h + off;
+                var c = new[] { new System.Numerics.Vector2(p.X - w / 2, top), new(p.X + w / 2, top), new(p.X + w / 2, top + h), new(p.X - w / 2, top + h) };
+                DrawMesh(tex, (u, v) => new System.Numerics.Vector2(c[0].X + u * w, c[0].Y + v * h), look.Tint, s.Mirror, false, look.Opacity, into, grid: 1);
+            }
+            any = true;
+        }
         return any;
     }
 
@@ -525,8 +598,7 @@ public sealed class TileVisuals : IDisposable
 
     private BasicEffect? _warpEffect;
     private const int WarpGrid = 32; // the warped sheet is drawn as a 32x32 mesh, so perspective stays smooth
-    private VertexPositionColorTexture[]? _warpVerts;
-    private short[]? _warpIndices;
+    private readonly Dictionary<int, (VertexPositionColorTexture[] verts, short[] indices)> _meshes = new();
 
     /// <summary>
     /// Draws one copy of a material's texture pinned to its four warped corners, with true
@@ -548,31 +620,33 @@ public sealed class TileVisuals : IDisposable
     }
 
     /// <summary>One copy of a texture bent onto the screen by <paramref name="map"/> ((u, v) of the picture, 0..1, to screen), as a fine mesh.</summary>
+    /// <remarks><paramref name="grid"/>: mesh squares per side (1 is enough for a flat, slanted shape such as an edge strip).</remarks>
     public void DrawMesh(Texture2D tex, Func<float, float, System.Numerics.Vector2> map, string tintHex, bool flipX, bool flipY, float opacity = 1f, Rectangle? into = null,
-        float texU0 = 0f, float texU1 = 1f)
+        float texU0 = 0f, float texU1 = 1f, int grid = WarpGrid)
     {
         var tint = TileRenderer.ParseColor(tintHex, Color.White) * opacity;
-        int n = WarpGrid;
-        _warpVerts ??= new VertexPositionColorTexture[(n + 1) * (n + 1)];
-        if (_warpIndices is null)
+        int n = Math.Clamp(grid, 1, WarpGrid);
+        if (!_meshes.TryGetValue(n, out var mesh))
         {
-            _warpIndices = new short[n * n * 6];
+            var idx = new short[n * n * 6];
             int k = 0;
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
                     short i0 = (short)(y * (n + 1) + x), i1 = (short)(i0 + 1), i2 = (short)(i0 + n + 1), i3 = (short)(i2 + 1);
-                    _warpIndices[k++] = i0; _warpIndices[k++] = i1; _warpIndices[k++] = i2;
-                    _warpIndices[k++] = i1; _warpIndices[k++] = i3; _warpIndices[k++] = i2;
+                    idx[k++] = i0; idx[k++] = i1; idx[k++] = i2;
+                    idx[k++] = i1; idx[k++] = i3; idx[k++] = i2;
                 }
+            _meshes[n] = mesh = (new VertexPositionColorTexture[(n + 1) * (n + 1)], idx);
         }
+        var (verts, indices) = mesh;
         for (int y = 0; y <= n; y++)
             for (int x = 0; x <= n; x++)
             {
                 float u = x / (float)n, v = y / (float)n;
                 var p = map(u, v);
                 float tu = texU0 + (flipX ? 1 - u : u) * (texU1 - texU0), tv = flipY ? 1 - v : v;
-                _warpVerts[y * (n + 1) + x] = new VertexPositionColorTexture(new Vector3(p.X, p.Y, 0), tint, new Vector2(tu, tv));
+                verts[y * (n + 1) + x] = new VertexPositionColorTexture(new Vector3(p.X, p.Y, 0), tint, new Vector2(tu, tv));
             }
         _warpEffect ??= new BasicEffect(_device) { TextureEnabled = true, VertexColorEnabled = true, LightingEnabled = false };
         _warpEffect.Texture = tex;
@@ -588,7 +662,7 @@ public sealed class TileVisuals : IDisposable
         foreach (var pass in _warpEffect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            _device.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, _warpVerts, 0, _warpVerts.Length, _warpIndices, 0, _warpIndices.Length / 3);
+            _device.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, verts, 0, verts.Length, indices, 0, indices.Length / 3);
         }
     }
 

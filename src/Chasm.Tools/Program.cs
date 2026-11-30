@@ -40,6 +40,25 @@ if (args.Contains("--generate-stencils"))
     return;
 }
 
+// --generate-brushes: (re)build the premade brush tips for painting edges in content/art/brushes.
+if (args.Contains("--generate-brushes"))
+{
+    var brPaths = Chasm.Game.Assets.ContentPaths.Resolve();
+    foreach (var f in Chasm.Tools.Art.BrushArt.Generate(brPaths.Art)) Console.WriteLine($"  {Path.GetRelativePath(brPaths.Root, f)}");
+    return;
+}
+
+// --generate-edges: (re)build the starter edge prefab ("Grass fringe") in content/art/edges and content/defs/edgeprefabs.
+if (args.Contains("--generate-edges"))
+{
+    Chasm.Core.Serialization.ChasmJson.RegisterAssembly(typeof(ChasmGame).Assembly);
+    var edPaths = Chasm.Game.Assets.ContentPaths.Resolve();
+    var edReg = new Chasm.Core.Content.DefRegistry();
+    edReg.LoadAll(edPaths.Defs);
+    foreach (var f in Chasm.Tools.Art.EdgeArt.GenerateStarter(edPaths.Art, edReg)) Console.WriteLine($"  {Path.GetRelativePath(edPaths.Root, f)}");
+    return;
+}
+
 // --generate-art: (re)build the placeholder art pack in content/art/placeholder.
 if (args.Contains("--generate-art"))
 {

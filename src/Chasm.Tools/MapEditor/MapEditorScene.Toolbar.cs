@@ -59,6 +59,9 @@ public sealed partial class MapEditorScene
         // ---- floor
         Ui.Section("Floor");
         FloorPicker();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(_isNewTile
+            ? "The floor this new tile goes on."
+            : "Go to another floor (opens its entry tile, or its first tile).\nTo move this tile to another floor: Tile menu > Move this tile to floor.");
         bool hasFloor = _floor is not null;
         if (hasFloor) MapPosition();
         else Ui.Hint("Sketch tile: pick a floor to place it on the map and use the floor's texture library.");
@@ -75,7 +78,8 @@ public sealed partial class MapEditorScene
         PanelButton("Clouds", Panel.Clouds, half, "Animated cloud layers behind the tile, in two lists: Bottom clouds and Top clouds. Tiles can override any layer.");
         PanelButton("Ground", Panel.Ground, half, "Ground on walkable cells (automatic, with painted exceptions) and on unwalkable cells (painted). Made of layered ground prefabs.");
         ImGui.SameLine();
-        PanelButton("Properties", Panel.FloorProperties, half,
+        PanelButton("Edges", Panel.Edges, half, "What covers the seam where the walkway meets the walls: grass, shrubs, moss... Painted with brushes in the edge builder; coloured per floor.");
+        PanelButton("Properties", Panel.FloorProperties, full,
             "Floor-wide settings (name, look, numbers).\n\nWARNING: changes here affect EVERY tile on this floor.");
         ImGui.EndDisabled();
 
@@ -175,13 +179,16 @@ public sealed partial class MapEditorScene
         string preview = _floor is null ? "(no floor - sketch)" : $"Floor {_floor.Number}: {_floor.DisplayName}";
         ImGui.SetNextItemWidth(-1);
         if (!ImGui.BeginCombo("##floor", preview)) return;
-        if (ImGui.Selectable("(no floor - sketch)", _floor is null)) Guard(() => SetFloor(null));
+        // A saved tile: picking a floor goes there (it used to move this tile onto it, which looked
+        // like the same tile with another floor's clouds). A new tile: picks the floor it goes on.
+        if (_isNewTile && ImGui.Selectable("(no floor - sketch)", _floor is null)) Guard(() => SetFloor(null));
         void FloorItem(FloorDef f)
         {
             if (ImGui.Selectable($"Floor {f.Number}: {f.DisplayName}##{f.Id}", _floor?.Id == f.Id) && _floor?.Id != f.Id)
             {
                 var chosen = f;
-                if (FloorDirty) Guard(() => SetFloor(chosen)); else SetFloor(chosen);
+                if (_isNewTile) { if (FloorDirty) Guard(() => SetFloor(chosen)); else SetFloor(chosen); }
+                else GoToFloor(chosen);
             }
         }
         foreach (var f in floors.Where(f => !f.Archived)) FloorItem(f);
@@ -241,8 +248,8 @@ public sealed partial class MapEditorScene
     private static bool ColorSwatch(string id, float[] rgba, string tooltip)
     {
         var v = new Num.Vector4(rgba[0], rgba[1], rgba[2], rgba[3]);
-        bool changed = ImGui.ColorEdit4(id, ref v, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.AlphaPreviewHalf);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(tooltip + " (click to change; includes transparency)");
+        bool changed = Ui.ColorEdit4(id, ref v, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.AlphaPreviewHalf);
+        _ = tooltip; // the Pick button's own tooltip shows here now
         if (changed) { rgba[0] = v.X; rgba[1] = v.Y; rgba[2] = v.Z; rgba[3] = v.W; }
         return changed;
     }
@@ -250,6 +257,32 @@ public sealed partial class MapEditorScene
     /// <summary>Next popup/window appears centred on screen (so it never opens off the edge).</summary>
     private static void CenterNextWindow() =>
         ImGui.SetNextWindowPos(ImGui.GetIO().DisplaySize / 2, ImGuiCond.Appearing, new Num.Vector2(0.5f, 0.5f));
+
+    /// <summary>Opens a floor: its entry tile, else its first tile (top-left on its map), else a new tile on it.</summary>
+    private void GoToFloor(FloorDef f)
+    {
+        var tiles = Services.Defs.All<TileDef>().Where(t => TileLinks.OnFloor(t, f)).ToList();
+        var target = tiles.FirstOrDefault(t => t.Id == f.EntryTile)
+            ?? tiles.Where(t => t.OnMap).OrderBy(t => t.Y).ThenBy(t => t.X).FirstOrDefault()
+            ?? tiles.OrderBy(t => t.DisplayName).FirstOrDefault();
+        Guard(() =>
+        {
+            if (target is not null) { Open(target); Status($"Floor {f.Number} ({f.DisplayName}): opened {target.DisplayName}. Floor map shows its other tiles."); }
+            else
+            {
+                NewTile(); SetFloor(f); PlaceOnFreeSpot();
+                Status($"Floor {f.Number} ({f.DisplayName}) has no tiles yet: here's a new one on it. Save (Ctrl+S) to keep it.");
+            }
+        });
+    }
+
+    /// <summary>Moves the tile being edited onto another floor (saved with the tile).</summary>
+    private void MoveTileToFloor(FloorDef? f)
+    {
+        SetFloor(f);
+        if (f is not null && _tile!.X is null) PlaceOnFreeSpot();
+        Status(f is null ? "This tile is now a sketch (no floor). Save to keep it." : $"Moved this tile to floor {f.Number} ({f.DisplayName}). Save (Ctrl+S) to keep it.");
+    }
 
     private void SetFloor(FloorDef? f)
     {
