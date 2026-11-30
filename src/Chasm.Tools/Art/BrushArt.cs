@@ -49,6 +49,17 @@ public static class BrushArt
             ("soft round", 96, 96, p => p.Circle(48, 48, 26, 0.75f, soft: 34)),
             ("hard round", 96, 96, p => p.Circle(48, 48, 44, 0.75f, soft: 1.2f)),
             ("spatter", 128, 128, Spatter),
+            // Grassy and floral
+            ("daisies", 128, 128, Daisies),
+            ("tulips", 128, 160, Tulips),
+            ("bluebells", 128, 160, Bluebells),
+            ("dandelion puffs", 128, 160, DandelionPuffs),
+            ("reeds", 128, 192, Reeds),
+            ("meadow", 160, 128, Meadow),
+            ("lavender", 128, 160, Lavender),
+            ("seed grass", 128, 160, SeedGrass),
+            ("curly sprouts", 128, 128, CurlySprouts),
+            ("blossom bush", 128, 128, BlossomBush),
         };
 
     /// <summary>One brush tip, drawn in memory (the same as its PNG).</summary>
@@ -311,6 +322,206 @@ public static class BrushArt
         {
             float a = p.R(0, MathF.Tau), r = MathF.Pow(p.R(0, 1), 0.7f) * 56;
             p.Circle(64 + MathF.Cos(a) * r, 64 + MathF.Sin(a) * r, p.R(0.8f, 3.5f) * (1 - r / 80), 0.75f);
+        }
+    }
+
+    // ---- grassy and floral
+
+    /// <summary>A flower head: n petals round (x, y), a darker middle.</summary>
+    private static void Bloom(Painter p, float x, float y, int petals, float petalLen, float petalW, float v, float centreR, float centreV, float turn = 0)
+    {
+        for (int k = 0; k < petals; k++)
+        {
+            float a = turn + k * MathF.Tau / petals;
+            p.Ellipse(x + MathF.Cos(a) * petalLen * 0.55f, y + MathF.Sin(a) * petalLen * 0.55f * 0.8f, petalLen * 0.55f, petalW, a, v, v * 0.82f);
+        }
+        if (centreR > 0) p.Circle(x, y, centreR, centreV);
+    }
+
+    /// <summary>A stem from the ground (x, by) up to (tx, ty), bending a little; returns nothing, just draws.</summary>
+    private static void Stem(Painter p, float x, float by, float tx, float ty, float w = 1.3f, float v0 = 0.32f, float v1 = 0.55f)
+    {
+        float dx = tx - x, dy = ty - by, len = MathF.Sqrt(dx * dx + dy * dy);
+        float ang = MathF.Atan2(dy, dx), bend = p.R(-0.25f, 0.25f);
+        p.Stroke(x, by, ang - bend / 2, len, bend, w, w * 0.7f, v0, v1, 8);
+    }
+
+    private static void Daisies(Painter p)
+    {
+        Blades(p, 64, 104, 10, 50, 26, 8, 0.5f, 1.6f);
+        for (int i = 0; i < 7; i++)
+        {
+            float x = p.R(24, 104), y = p.R(40, 78);
+            Stem(p, x + p.R(-4, 4), 104, x, y);
+            Bloom(p, x, y, 12, p.R(9, 12), 1.8f, 0.97f, 2.6f, 0.62f, p.R(0, 1));
+        }
+    }
+
+    private static void Tulips(Painter p)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            float x = 26 + i * 19 + p.R(-5, 5), y = p.R(52, 88), by = 140;
+            Stem(p, x + p.R(-3, 3), by, x, y + 8, 1.8f);
+            // Two long leaves from the base.
+            foreach (int side in new[] { -1, 1 })
+                p.Stroke(x, by, -MathF.PI / 2 + side * p.R(0.25f, 0.45f), p.R(28, 44), -side * 0.3f, 3.6f, 0.4f, 0.34f, 0.62f, 8);
+            // The cup: three overlapping petals, the middle one in front and lightest.
+            p.Ellipse(x - 5, y, 6, 11, -0.25f, 0.7f, 0.55f);
+            p.Ellipse(x + 5, y, 6, 11, 0.25f, 0.7f, 0.55f);
+            p.Ellipse(x, y + 1, 6.5f, 11.5f, 0, 0.92f, 0.74f);
+        }
+    }
+
+    private static void Bluebells(Painter p)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            // An arching stem: up, then over to one side, with bells hanging off it.
+            // Arch away from the near side so the bells stay on the canvas.
+            float side = i % 2 == 0 ? 1 : -1, x = side > 0 ? p.R(28, 58) : p.R(70, 100), by = 148;
+            float len = p.R(70, 95), bend = side * p.R(1.1f, 1.4f);
+            float ang = -MathF.PI / 2 - side * 0.15f;
+            p.Stroke(x, by, ang, len, bend, 1.6f, 0.8f, 0.32f, 0.55f, 14);
+            for (int k = 0; k < 6; k++)
+            {
+                float t = 0.45f + k * 0.09f;
+                // Point along the stem (same maths as Stroke, sampled).
+                float sx = x, sy = by;
+                for (int j = 1; j <= (int)(t * 14); j++) { float a = ang + bend * j / 14f; sx += MathF.Cos(a) * len / 14; sy += MathF.Sin(a) * len / 14; }
+                float s = 1 - k * 0.09f;
+                p.Capsule(sx, sy, sx, sy + 5, 0.6f, 0.6f, 0.45f, 0.5f);
+                p.Ellipse(sx, sy + 9, 4.2f * s, 5.5f * s, 0, 0.9f, 0.6f);
+                p.Ellipse(sx, sy + 13.5f * s, 5f * s, 1.8f * s, 0, 0.7f);
+            }
+        }
+        Blades(p, 64, 150, 10, 60, 24, 8, 0.5f, 2f);
+    }
+
+    private static void DandelionPuffs(Painter p)
+    {
+        Blades(p, 64, 148, 8, 50, 22, 8, 0.6f, 2.4f);
+        for (int i = 0; i < 4; i++)
+        {
+            float x = p.R(28, 100), y = p.R(36, 80);
+            Stem(p, x + p.R(-6, 6), 148, x, y, 1.2f, 0.4f, 0.6f);
+            // The seed head: fine rays, each with a soft tuft, round a little core.
+            float r = p.R(13, 17);
+            for (int k = 0; k < 40; k++)
+            {
+                float a = p.R(0, MathF.Tau), rr = r * p.R(0.75f, 1f);
+                p.Capsule(x, y, x + MathF.Cos(a) * rr, y + MathF.Sin(a) * rr, 0.35f, 0.3f, 0.85f, 0.95f, 0.55f);
+                p.Circle(x + MathF.Cos(a) * rr, y + MathF.Sin(a) * rr, 1.3f, 0.98f, soft: 2.5f);
+            }
+            p.Circle(x, y, 2.4f, 0.6f);
+        }
+    }
+
+    private static void Reeds(Painter p)
+    {
+        Blades(p, 64, 178, 10, 50, 90, 30, 0.2f, 3f);   // long flat leaves
+        for (int i = 0; i < 4; i++)
+        {
+            float x = p.R(36, 92), top = p.R(24, 56);
+            float lean = p.R(-0.12f, 0.12f), tx = x + (178 - top) * lean;
+            p.Capsule(x, 178, tx, top, 1.3f, 1f, 0.35f, 0.55f);
+            // The brown head a little below the tip.
+            float hx = x + (178 - (top + 14)) * lean;
+            float hy = top + 26;
+            p.Capsule(hx, hy - 12, x + (178 - (top + 40)) * lean, hy + 14, 4.2f, 4.2f, 0.4f, 0.3f);
+        }
+    }
+
+    private static void Meadow(Painter p)
+    {
+        Blades(p, 80, 104, 26, 140, 34, 14, 0.55f, 1.8f);
+        // Lots of tiny flowers scattered through the grass, some on little stems.
+        for (int i = 0; i < 22; i++)
+        {
+            float x = p.R(14, 146), y = p.R(52, 90);
+            if (p.R(0, 1) < 0.6f) Stem(p, x, y + 16, x, y, 0.9f, 0.4f, 0.55f);
+            if (p.R(0, 1) < 0.5f) Bloom(p, x, y, 5, 5, 1.8f, 0.95f, 1.2f, 0.6f, p.R(0, 1));
+            else p.Circle(x, y, p.R(1.8f, 2.8f), 0.95f);
+        }
+    }
+
+    private static void Lavender(Painter p)
+    {
+        for (int i = 0; i < 7; i++)
+        {
+            float x = p.R(30, 98), by = 150, len = p.R(80, 120);
+            float ang = -MathF.PI / 2 + p.R(-0.3f, 0.3f), bend = p.R(-0.15f, 0.15f);
+            p.Stroke(x, by, ang, len, bend, 1.2f, 0.8f, 0.35f, 0.55f, 10);
+            // Buds in pairs along the top 40% of the stem.
+            for (int k = 0; k < 11; k++)
+            {
+                float t = 0.6f + k * 0.04f;
+                float a = ang + bend * t * 0.5f;
+                float sx = x + MathF.Cos(a) * len * t, sy = by + MathF.Sin(a) * len * t;
+                float s = 1 - (t - 0.6f) * 1.2f;
+                foreach (int side in new[] { -1, 1 })
+                    p.Ellipse(sx + side * 2.2f * s, sy, 2.4f * s, 3.2f * s, side * 0.4f, 0.8f + k * 0.015f, 0.55f);
+            }
+        }
+        Blades(p, 64, 152, 10, 50, 30, 10, 0.6f, 1.4f);
+    }
+
+    private static void SeedGrass(Painter p)
+    {
+        Blades(p, 64, 148, 14, 50, 50, 18, 0.45f, 2.2f);
+        for (int i = 0; i < 6; i++)
+        {
+            float x = p.R(30, 98), by = 148, len = p.R(90, 130);
+            float ang = -MathF.PI / 2 + p.R(-0.35f, 0.35f), bend = p.R(-0.5f, 0.5f);
+            p.Stroke(x, by, ang, len, bend, 1f, 0.6f, 0.4f, 0.65f, 12);
+            // A nodding head of grains along the last 30%.
+            for (int k = 0; k < 9; k++)
+            {
+                float t = 0.72f + k * 0.032f;
+                float sx = x, sy = by;
+                for (int j = 1; j <= (int)(t * 12); j++) { float a = ang + bend * j / 12f; sx += MathF.Cos(a) * len / 12; sy += MathF.Sin(a) * len / 12; }
+                float a2 = ang + bend * t;
+                foreach (int side in new[] { -1, 1 })
+                    p.Ellipse(sx + MathF.Cos(a2 + side * 0.5f) * 3, sy + MathF.Sin(a2 + side * 0.5f) * 3, 3.2f, 1.5f, a2 + side * 0.5f, 0.88f, 0.7f);
+            }
+        }
+    }
+
+    private static void CurlySprouts(Painter p)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            float x = p.R(26, 102), by = 112, side = i % 2 == 0 ? 1 : -1;
+            // Up the stem, then a curl that tightens at the tip (like a fiddlehead or a vine tendril).
+            float px = x, py = by, a = -MathF.PI / 2 + p.R(-0.2f, 0.2f), w = 2.2f;
+            float stemLen = p.R(30, 60);
+            int steps = 40;
+            for (int k = 0; k < steps; k++)
+            {
+                float t = k / (float)steps;
+                float seg = t < 0.5f ? stemLen / (steps / 2f) : 3.2f * (1 - (t - 0.5f) * 1.3f);
+                float turn = t < 0.5f ? 0.005f * side : side * (0.22f + (t - 0.5f) * 0.5f);
+                float nx = px + MathF.Cos(a) * seg, ny = py + MathF.Sin(a) * seg;
+                float nw = w * (1 - t * 0.6f);
+                p.Capsule(px, py, nx, ny, nw, nw, 0.4f + 0.4f * t, 0.4f + 0.4f * t);
+                px = nx; py = ny; a += turn;
+            }
+            // A little leaf partway up.
+            float ly = by - stemLen * p.R(0.3f, 0.6f);
+            p.Ellipse(x - side * 6, ly, 7, 3, -side * 0.6f, 0.65f, 0.45f);
+        }
+    }
+
+    private static void BlossomBush(Painter p)
+    {
+        Shrub(p, 64, 72, 42, 14);
+        // Blooms dotted over the top and front of the bush.
+        for (int i = 0; i < 12; i++)
+        {
+            float a = p.R(MathF.PI * 1.05f, MathF.PI * 1.95f), r = p.R(0.2f, 0.85f) * 42;
+            if (p.R(0, 1) < 0.35f) a = p.R(0, MathF.Tau);
+            float x = 64 + MathF.Cos(a) * r, y = 72 + MathF.Sin(a) * r * 0.7f;
+            Bloom(p, x, y, 5, p.R(6, 8), 2.4f, 0.97f, 1.6f, 0.7f, p.R(0, 1));
         }
     }
 }
