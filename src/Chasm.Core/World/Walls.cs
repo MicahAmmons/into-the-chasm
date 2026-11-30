@@ -788,8 +788,18 @@ public static class AutoWalls
             // Trim to the edges' width (whole mask: the soft edge spills past cell borders).
             // With a slant they lean with the picture, so the face's ends follow its lines.
             float lean = piece.ScreenLean, leanDeg = piece.ScreenLeanDegrees;
-            if (!cornerAtMax) AddEndCut(new ClipZone(null, maxX + 0.5f, KeepLeft: true, Ramp: false, 0, leanDeg, piece.EdgeYAt(maxX)));
-            if (!cornerAtMin) AddEndCut(new ClipZone(null, minX - 0.5f, KeepLeft: false, Ramp: false, 0, leanDeg, piece.EdgeYAt(minX)));
+            // Not where the face runs off the tile: it carries on into the next tile and the screen
+            // border cuts it (a slanted cut there carved a wedge out of the wall at the border).
+            bool borderAtMin = false, borderAtMax = false;
+            foreach (var (w, isStart) in new[] { (run[0], true), (run[^1], false) })
+            {
+                if (!AtTileEdge(w, isLeft, isStart)) continue;
+                float xdir = !up && !isLeft ? -1 : 1;
+                float endX = EdgeMid(w, isLeft, up).X + (isStart ? -xdir : xdir) * IsoGrid.HalfW / 2;
+                if (MathF.Abs(endX - minX) < MathF.Abs(endX - maxX)) borderAtMin = true; else borderAtMax = true;
+            }
+            if (!cornerAtMax && !borderAtMax) AddEndCut(new ClipZone(null, maxX + 0.5f, KeepLeft: true, Ramp: false, 0, leanDeg, piece.EdgeYAt(maxX)));
+            if (!cornerAtMin && !borderAtMin) AddEndCut(new ClipZone(null, minX - 0.5f, KeepLeft: false, Ramp: false, 0, leanDeg, piece.EdgeYAt(minX)));
             void AddEndCut(ClipZone cut)
             {
                 piece.Clips.Add(cut);
