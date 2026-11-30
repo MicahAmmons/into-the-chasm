@@ -235,8 +235,8 @@ public sealed partial class MapEditorScene
         {
             ImGui.TextUnformatted("Haze colour"); ImGui.SameLine(label);
             var col = HexToColor(f.HazeColor);
-            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 110);
-            if (ImGui.ColorEdit3("##hazecol", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex)) { f.HazeColor = ColorToHex(col); changed = true; }
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 110 - Ui.PickWidth);
+            if (Ui.ColorEdit3("##hazecol", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex)) { f.HazeColor = ColorToHex(col); changed = true; }
             ImGui.SameLine(0, 4);
             if (ImGui.Button("From clouds", new Num.Vector2(104, 0)) && CloudColour() is { } cc) { f.HazeColor = cc; changed = true; }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("The average colour of this floor's clouds on this side.");
@@ -789,8 +789,8 @@ public sealed partial class MapEditorScene
         changed |= SliderRow(w.Kind == MaterialKind.WallUp ? "Foot line" : "Lip line", label, () => w.LipLine, v => w.LipLine = v, 0, 1, "%.2f");
         ImGui.TextUnformatted("Tint"); ImGui.SameLine(label);
         var col = HexToColor(w.Tint);
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 64);
-        if (ImGui.ColorEdit3("##wtint", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex)) { w.Tint = ColorToHex(col); changed = true; }
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 64 - Ui.PickWidth);
+        if (Ui.ColorEdit3("##wtint", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex)) { w.Tint = ColorToHex(col); changed = true; }
         ImGui.SameLine(0, 4);
         if (ImGui.Button("Reset##wt")) { w.Tint = "#ffffff"; changed = true; }
         ImGui.TextUnformatted("Flip"); ImGui.SameLine(label);

@@ -241,8 +241,8 @@ public sealed partial class MapEditorScene
     private static bool ColorSwatch(string id, float[] rgba, string tooltip)
     {
         var v = new Num.Vector4(rgba[0], rgba[1], rgba[2], rgba[3]);
-        bool changed = ImGui.ColorEdit4(id, ref v, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.AlphaPreviewHalf);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(tooltip + " (click to change; includes transparency)");
+        bool changed = Ui.ColorEdit4(id, ref v, ImGuiColorEditFlags.NoInputs | ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.AlphaPreviewHalf);
+        _ = tooltip; // the Pick button's own tooltip shows here now
         if (changed) { rgba[0] = v.X; rgba[1] = v.Y; rgba[2] = v.Z; rgba[3] = v.W; }
         return changed;
     }

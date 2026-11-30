@@ -198,8 +198,8 @@ public sealed partial class MapEditorScene
 
         ImGui.TextUnformatted("Tint"); ImGui.SameLine(label);
         var col = HexToColor(c.Tint);
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 64);
-        if (ImGui.ColorEdit3("##ctint", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex)) { c.Tint = ColorToHex(col); changed = true; }
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 64 - Ui.PickWidth);
+        if (Ui.ColorEdit3("##ctint", ref col, ImGuiColorEditFlags.PickerHueWheel | ImGuiColorEditFlags.DisplayHex)) { c.Tint = ColorToHex(col); changed = true; }
         ImGui.SameLine(0, 4);
         if (ImGui.Button("Reset##ct")) { c.Tint = "#ffffff"; changed = true; }
 

@@ -226,6 +226,7 @@ public sealed partial class MapEditorScene : Scene
                 if (parts.FirstOrDefault(x => x.StartsWith("glayer=")) is { } gl) _openGroundLayer = gl[7..];
             }
             if (parts.Contains("swap")) _swapMode = true;
+            if (parts.Contains("eyedrop")) Eyedropper.Start("##devtest");
             if (parts.Contains("bench")) _bench = true;
             if (parts.Contains("slider")) { _bench = true; _benchSlider = true; }
             if (parts.Contains("selectall")) foreach (var c in IsoGrid.AllCells.Where(c => _tile.Walkable[c])) _selection.Add(c);

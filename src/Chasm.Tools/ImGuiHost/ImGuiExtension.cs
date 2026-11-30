@@ -42,8 +42,29 @@ public sealed class ImGuiExtension : IHostExtension
     public void EndFrame()
     {
         if (!_frameOpen) return;
+        Eyedropper.Overlay();
         Renderer.AfterLayout();
         _frameOpen = false;
+        if (Eyedropper.Active) SampleUnderCursor();
+    }
+
+    private readonly Microsoft.Xna.Framework.Color[] _pixel = new Microsoft.Xna.Framework.Color[1];
+
+    /// <summary>The eyedropper: the colour of the finished frame under the cursor.</summary>
+    private void SampleUnderCursor()
+    {
+        var gd = _game!.GraphicsDevice;
+        var pp = gd.PresentationParameters;
+        var m = ImGui.GetIO().MousePos;
+        int x = (int)m.X, y = (int)m.Y;
+        if (x < 0 || y < 0 || x >= pp.BackBufferWidth || y >= pp.BackBufferHeight) return;
+        try
+        {
+            gd.GetBackBufferData(new Microsoft.Xna.Framework.Rectangle(x, y, 1, 1), _pixel, 0, 1);
+            var c = _pixel[0];
+            Eyedropper.Under = new Num.Vector3(c.R / 255f, c.G / 255f, c.B / 255f);
+        }
+        catch (Exception e) { Console.WriteLine($"[eyedropper] {e.Message}"); }
     }
 
     public void Dispose() => Renderer.Dispose();
