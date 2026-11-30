@@ -820,7 +820,7 @@ public sealed partial class MapEditorScene
     private bool SlantControls(WallDef w, float label)
     {
         Ui.Section("Slant & recede (optional)");
-        Ui.Hint("Slant leans every vertical line by the same amount, pivoting on the lip, so the whole wall runs off on a diagonal: faces, corner lines and wall ends all lean the same way. Recede makes the bands shorter the further they are from the walkway edge, as if the wall falls away from you. The width never pinches.");
+        Ui.Hint("Slant leans every vertical line by the same amount, pivoting on the lip, so the whole wall runs off on a diagonal: faces and wall ends lean the same way, while corners fold straight down from their point. Recede makes the bands shorter the further they are from the walkway edge, as if the wall falls away from you. The width never pinches.");
         bool changed = SliderRow("Slant", label, () => w.Slant, v => w.Slant = v, -1.5f, 1.5f, w.Slant >= 0 ? "%.2f  (down-right)" : "%.2f  (down-left)");
         changed |= SliderRow("Recede", label, () => w.Recede, v => w.Recede = v, 0f, 4f, w.Recede <= 0 ? "off" : "%.2f");
         if (w.Recede > 0)
