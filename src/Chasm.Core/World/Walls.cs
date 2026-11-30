@@ -149,7 +149,7 @@ public sealed class WallDef : Def
     public bool FlipX { get; set; }
     public bool FlipY { get; set; }
     public MaterialWarp? Warp { get; set; }
-    [Range(-1.5f, 1.5f), Tooltip("Leans every vertical line of the picture by the same amount (sideways per down, on screen), pivoting on the lip. Every face, corner seam and wall end leans the same way. Negative leans left.")]
+    [Range(-1.5f, 1.5f), Tooltip("Leans every vertical line of the picture by the same amount (sideways per down, on screen), pivoting on the lip. Every face and wall end leans the same way; corners fold straight down (their own Lean slider tilts them). Negative leans left.")]
     public float Slant { get; set; }
     [Range(0, 4), Tooltip("Recede: the picture's bands get shorter the further they are from the walkway edge, as if the wall falls away from you. 0 = off.")]
     public float Recede { get; set; }
@@ -561,6 +561,8 @@ public static class AutoWalls
             if (Walk(a) && Walk(b) && rightOpen.Contains(a) && leftOpen.Contains(b)) { notchRight[a] = v; notchLeft[b] = v; }
         }
         var reportedInner = new HashSet<CellCoord>();
+        var facesAtCorner = new Dictionary<(int, int), List<WallPiece>>();
+        var slantedEnds = new Dictionary<WallPiece, List<ClipZone>>();
         var cornerExtras = new Dictionary<CellCoord, List<WallPiece>>();
 
         foreach (bool isLeft in new[] { true, false })
@@ -601,6 +603,13 @@ public static class AutoWalls
                 Flush(false, true);
             }
         }
+        // Slanted walls: corners fold straight down but ends lean, so on a short face the slanted end
+        // can cross the fold. The face round the corner then takes over the slanted outline: it gets
+        // the end's cut too (it keeps the side toward the corner, so the rest of that face is untouched).
+        foreach (var faces in facesAtCorner.Values)
+            foreach (var f in faces)
+                foreach (var g in faces)
+                    if (g != f && slantedEnds.TryGetValue(f, out var cuts)) g.Clips.AddRange(cuts);
         return lefts.Concat(bevels).Concat(rights).Concat(overlays).Concat(rims).ToList();
 
         void MakeFace(WallDef wall, FloorWall entry, List<CellCoord> run, bool isLeft, bool capStart, bool capEnd, bool naturalStart, bool naturalEnd)
@@ -660,11 +669,14 @@ public static class AutoWalls
                         piece.Clips.Add(isLeft
                             ? new ClipZone(null, x - bw / 2, KeepLeft: true, Ramp: false, v.Blend, seam, point.Y)
                             : new ClipZone(null, x + bw / 2, KeepLeft: false, Ramp: true, v.Blend, seam, point.Y));
-                        if (wall.Slant != 0) piece.Cells.AddRange(Around(point, wall.Depth, wall.Slant));
                         // The point is on the left face's right-hand end and the right face's left-hand end.
                         if (isLeft) cornerAtMax = true; else cornerAtMin = true;
                         wrapOuter ??= point.X;
                         if (isLeft) cornerExtras[w] = AddOuterCornerExtras(wall, v, col, point, fade, w);
+                        var key = ((int)MathF.Round(point.X), (int)MathF.Round(point.Y));
+                        if (!facesAtCorner.TryGetValue(key, out var atCorner)) facesAtCorner[key] = atCorner = new();
+                        atCorner.Add(piece);
+                        slantedEnds.TryAdd(piece, new());
                     }
                 }
                 // Inner corner (notch) this cell shares.
@@ -678,7 +690,6 @@ public static class AutoWalls
                         // The right face (from the up-left walkway) keeps the left half and fades in;
                         // the left face (from the up-right walkway, drawn first) keeps the right half.
                         piece.Clips.Add(new ClipZone(null, point.X, KeepLeft: !isLeft, Ramp: !isLeft, v.Blend, SeamLean(wall, v.Lean), point.Y));
-                        if (wall.Slant != 0) piece.Cells.AddRange(Around(point, wall.Depth, wall.Slant));
                         if (isLeft) cornerAtMin = true; else cornerAtMax = true;
                         wrapNotch ??= point.X;
                         if (reportedInner.Add(notch))
@@ -688,7 +699,7 @@ public static class AutoWalls
                             {
                                 // Strongest right under the notch, fading away going down (unless depth is 0).
                                 var shadowFade = v.ShadowDepth > 0 ? new EdgeFade(!up, 0, v.ShadowDepth, FadeAngle.Level).WithLine(point, 0) : fade;
-                                var shadow = Strip(wall, WallPieceKind.Shadow, Around(point, wall.Depth, wall.Slant), point, v.ShadowWidth, SeamLean(wall, v.Lean), shadowFade);
+                                var shadow = Strip(wall, WallPieceKind.Shadow, Around(point, wall.Depth), point, v.ShadowWidth, SeamLean(wall, v.Lean), shadowFade);
                                 shadow.Opacity = v.Shadow;
                                 overlays.Add(shadow);
                             }
@@ -777,8 +788,14 @@ public static class AutoWalls
             // Trim to the edges' width (whole mask: the soft edge spills past cell borders).
             // With a slant they lean with the picture, so the face's ends follow its lines.
             float lean = piece.ScreenLean, leanDeg = piece.ScreenLeanDegrees;
-            if (!cornerAtMax) piece.Clips.Add(new ClipZone(null, maxX + 0.5f, KeepLeft: true, Ramp: false, 0, leanDeg, piece.EdgeYAt(maxX)));
-            if (!cornerAtMin) piece.Clips.Add(new ClipZone(null, minX - 0.5f, KeepLeft: false, Ramp: false, 0, leanDeg, piece.EdgeYAt(minX)));
+            if (!cornerAtMax) AddEndCut(new ClipZone(null, maxX + 0.5f, KeepLeft: true, Ramp: false, 0, leanDeg, piece.EdgeYAt(maxX)));
+            if (!cornerAtMin) AddEndCut(new ClipZone(null, minX - 0.5f, KeepLeft: false, Ramp: false, 0, leanDeg, piece.EdgeYAt(minX)));
+            void AddEndCut(ClipZone cut)
+            {
+                piece.Clips.Add(cut);
+                // A slanted end: the face round the corner from it is cut by it too (see the end of Build).
+                if (lean != 0) slantedEnds.GetValueOrDefault(piece)?.Add(cut);
+            }
             if (lean != 0)
             {
                 // A leaning face reaches past its last column on the side it leans toward: hang more
@@ -826,7 +843,7 @@ public static class AutoWalls
                     Wall = wall, Kind = WallPieceKind.Bevel, Up = up, Lip = point, Skew = 0, Mirror = false, Fade = fade,
                     Shade = v.BevelShade ?? (wall.LeftShade + wall.RightShade) / 2f,
                 };
-                bevel.Cells.AddRange(Around(point, wall.Depth, wall.Slant));
+                bevel.Cells.AddRange(Around(point, wall.Depth));
                 bevel.Clips.Add(new ClipZone(null, x - v.BevelWidth / 2, KeepLeft: false, Ramp: true, v.Blend, SeamLean(wall, v.Lean), point.Y));
                 bevel.Clips.Add(new ClipZone(null, x + v.BevelWidth / 2, KeepLeft: true, Ramp: false, v.Blend, SeamLean(wall, v.Lean), point.Y));
                 bevels.Add(bevel);
@@ -835,7 +852,7 @@ public static class AutoWalls
             }
             if (v.Highlight > 0)
             {
-                var hl = Strip(wall, WallPieceKind.Highlight, Around(point, wall.Depth, wall.Slant), new Vector2(edge, point.Y), v.HighlightWidth, SeamLean(wall, v.Lean), fade);
+                var hl = Strip(wall, WallPieceKind.Highlight, Around(point, wall.Depth), new Vector2(edge, point.Y), v.HighlightWidth, SeamLean(wall, v.Lean), fade);
                 hl.Opacity = v.Highlight;
                 overlays.Add(hl);
                 made.Add(hl);
@@ -867,9 +884,11 @@ public static class AutoWalls
             return !IsoGrid.InTile(next) || !IsoGrid.InTile(isLeft ? LeftN(next) : RightN(next));
         }
 
-        // A corner's own lean (degrees) plus the wall's slant: corner lines lean with the picture.
-        static float SeamLean(WallDef wall, float degrees) => wall.Slant == 0 ? degrees
-            : MathF.Atan(MathF.Tan(degrees * MathF.PI / 180f) + wall.Slant) * 180f / MathF.PI;
+        // A corner's line: straight down from the corner point unless the corner has its own lean.
+        // Not the wall's slant: the slant leans the picture inside each face, but the fold between two
+        // faces runs straight down - leaning it made one face spill past the corner over the other,
+        // and their fades (each measured from its own edge, which cross at the point) stop matching.
+        static float SeamLean(WallDef wall, float degrees) => degrees;
 
         // The empty cells under (or over) a corner point, one column either side included: a band down
         // the corner line crosses the tips of the neighbouring columns too.
