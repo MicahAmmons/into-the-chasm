@@ -1,0 +1,67 @@
+{
+  "Id": "1_6_4",
+  "Name": "1_6_4",
+  "Rows": [
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/1_6_4/cell 1.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/1_6_4/cell 2.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/1_6_4/cell 3.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/1_6_4/cell 4.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/1_6_4/cell 5.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Keep",
+      "Stencil": "",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    }
+  ],
+  "Notes": ""
+}

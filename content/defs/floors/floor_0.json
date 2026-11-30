@@ -1,0 +1,60 @@
+{
+  "Id": "floor_0",
+  "Name": "The Beginning",
+  "Number": 0,
+  "EntryTile": "",
+  "Theme": "",
+  "Clouds": [
+    {
+      "Id": "cloud_1",
+      "Name": "Cloud sea",
+      "Enabled": true,
+      "Prefab": "",
+      "Texture": "Archive/Original Art/backgrounds/clouds/Cloud1.png",
+      "Tint": "#ffffff",
+      "Opacity": 1,
+      "Blend": "Normal",
+      "Speed": 20,
+      "Direction": 0,
+      "Scale": 1,
+      "Mirror": true,
+      "Pattern": "Scroll",
+      "PatternAmount": 40,
+      "PatternCycle": 8,
+      "RippleLength": 320
+    }
+  ],
+  "TopClouds": [],
+  "DefaultFeather": 6,
+  "BackgroundColor": "#1a1d2e",
+  "AmbientTint": "#ffffff",
+  "FogColor": "#000000",
+  "Music": "",
+  "DefaultEncounters": [],
+  "Materials": [],
+  "Prefabs": [],
+  "WallDownFade": {
+    "Start": 1,
+    "Length": 1.5,
+    "Angle": "Auto",
+    "Curve": 1,
+    "Haze": 0,
+    "HazeColor": "#a8acbc",
+    "BottomEdges": []
+  },
+  "WallUpFade": {
+    "Start": 1,
+    "Length": 1.5,
+    "Angle": "Auto",
+    "Curve": 1,
+    "Haze": 0,
+    "HazeColor": "#a8acbc",
+    "BottomEdges": []
+  },
+  "WallsDown": [],
+  "WallsUp": [],
+  "GroundWalkable": [],
+  "GroundUnwalkable": [],
+  "Archived": false,
+  "Notes": ""
+}
