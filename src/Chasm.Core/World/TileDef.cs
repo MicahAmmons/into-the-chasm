@@ -283,6 +283,8 @@ public sealed class FloorDef : Def, System.Text.Json.Serialization.IJsonOnDeseri
     public List<FloorGround> GroundWalkable { get; set; } = new();
     [Hidden, Tooltip("Ground on unwalkable cells: only where painted.")]
     public List<FloorGround> GroundUnwalkable { get; set; } = new();
+    [Hidden, Tooltip("Edges: grass, shrubs... along the walkway's edges, over the seam with the walls. All are drawn, in order.")]
+    public List<FloorEdge> Edges { get; set; } = new();
     [Hidden, Tooltip("Kept in the Archive section of lists (the original game's content).")]
     public bool Archived { get; set; }
 }
