@@ -21,6 +21,7 @@ public sealed class LauncherScene : Scene
         ("Map Editor", "Paint walkable cells, exits, combat starts. Place items, interactables, monsters.", () => new MapEditorScene()),
         ("World Sandbox", "Walk any tile with live panels: give items, set flags, change the clock.", () => new WorldSandboxScene(null)),
         ("Combat Sandbox", "Pick monsters and a team, then fight on any tile.", () => new CombatSandboxScene(null)),
+        ("Animation Lab", "Stand monsters on a tile and play their animations: idle, walk, attack...", () => new AnimationLabScene()),
     };
 
     public override void Update(float dt)

@@ -333,10 +333,10 @@
       "Layers": [
         {
           "Texture": "Archive/Original Art/monsters/turtle/Turtle_Attack_SS.png",
-          "Row": 1,
+          "Row": 4,
           "FrameCount": 4,
-          "FrameWidth": 76,
-          "FrameHeight": 76,
+          "FrameWidth": 95,
+          "FrameHeight": 96,
           "FrameDurationMs": 100,
           "Loop": false,
           "PingPong": true,
@@ -344,25 +344,7 @@
           "EndPauseFrames": 2,
           "StartPauseFrames": 0,
           "ArtFaces": "Right",
-          "YOffset": 0,
-          "Crossfade": false,
-          "Shader": "None",
-          "Scale": 1
-        },
-        {
-          "Texture": "Archive/Original Art/monsters/turtle/Turtle_Attack_SS.png",
-          "Row": 2,
-          "FrameCount": 4,
-          "FrameWidth": 76,
-          "FrameHeight": 76,
-          "FrameDurationMs": 100,
-          "Loop": false,
-          "PingPong": true,
-          "Reverse": false,
-          "EndPauseFrames": 2,
-          "StartPauseFrames": 0,
-          "ArtFaces": "Right",
-          "YOffset": 0,
+          "YOffset": 11,
           "Crossfade": false,
           "Shader": "None",
           "Scale": 1
@@ -371,8 +353,8 @@
           "Texture": "Archive/Original Art/monsters/turtle/Turtle_Attack_SS.png",
           "Row": 3,
           "FrameCount": 4,
-          "FrameWidth": 76,
-          "FrameHeight": 76,
+          "FrameWidth": 95,
+          "FrameHeight": 96,
           "FrameDurationMs": 100,
           "Loop": false,
           "PingPong": true,
@@ -380,17 +362,17 @@
           "EndPauseFrames": 2,
           "StartPauseFrames": 0,
           "ArtFaces": "Right",
-          "YOffset": 0,
+          "YOffset": 11,
           "Crossfade": false,
           "Shader": "None",
           "Scale": 1
         },
         {
           "Texture": "Archive/Original Art/monsters/turtle/Turtle_Attack_SS.png",
-          "Row": 4,
+          "Row": 2,
           "FrameCount": 4,
-          "FrameWidth": 76,
-          "FrameHeight": 76,
+          "FrameWidth": 95,
+          "FrameHeight": 96,
           "FrameDurationMs": 100,
           "Loop": false,
           "PingPong": true,
@@ -398,7 +380,25 @@
           "EndPauseFrames": 2,
           "StartPauseFrames": 0,
           "ArtFaces": "Right",
-          "YOffset": 0,
+          "YOffset": 11,
+          "Crossfade": false,
+          "Shader": "None",
+          "Scale": 1
+        },
+        {
+          "Texture": "Archive/Original Art/monsters/turtle/Turtle_Attack_SS.png",
+          "Row": 1,
+          "FrameCount": 4,
+          "FrameWidth": 95,
+          "FrameHeight": 96,
+          "FrameDurationMs": 100,
+          "Loop": false,
+          "PingPong": true,
+          "Reverse": false,
+          "EndPauseFrames": 2,
+          "StartPauseFrames": 0,
+          "ArtFaces": "Right",
+          "YOffset": 11,
           "Crossfade": false,
           "Shader": "None",
           "Scale": 1
@@ -406,5 +406,5 @@
       ]
     }
   ],
-  "Notes": "Ported from JustPlaying AnimationData.json \u0022Turtle\u0022."
+  "Notes": "Ported from JustPlaying AnimationData.json \"Turtle\"."
 }
