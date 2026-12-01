@@ -4,6 +4,7 @@
     "Map Editor": { "commandName": "Project", "commandLineArgs": "--mode map" },
     "World Sandbox": { "commandName": "Project", "commandLineArgs": "--mode world" },
     "Combat Sandbox": { "commandName": "Project", "commandLineArgs": "--mode combat" },
+    "Animation Lab": { "commandName": "Project", "commandLineArgs": "--mode anim" },
     "Content Browser": { "commandName": "Project", "commandLineArgs": "--mode content" }
   }
 }

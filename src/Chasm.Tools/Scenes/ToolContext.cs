@@ -45,6 +45,7 @@ public static class ToolContext
             if (ImGui.MenuItem("Map Editor")) s.Scenes.ResetTo(new MapEditorScene());
             if (ImGui.MenuItem("World Sandbox")) s.Scenes.ResetTo(new WorldSandboxScene(null));
             if (ImGui.MenuItem("Combat Sandbox")) s.Scenes.ResetTo(new CombatSandboxScene(null));
+            if (ImGui.MenuItem("Animation Lab")) s.Scenes.ResetTo(new AnimationLabScene());
             ImGui.Separator();
             if (ImGui.MenuItem("Art library...")) Chasm.Tools.Art.ArtBrowser.OpenManage();
             ImGui.Separator();
