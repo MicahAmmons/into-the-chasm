@@ -14,28 +14,153 @@ public enum Facing { Right, Left }
 /// <summary>Optional shader used when drawing a layer.</summary>
 public enum LayerShader { None, Smoke, CloudMovement }
 
+/// <summary>What an animation set is for: decides which animations it should have (see <see cref="AnimationKinds"/>).</summary>
+public enum AnimationKind { Other, Monster, Player, Prop, Effect }
+
 /// <summary>
-/// All animations for one character or effect. Same idea as the original system: each state has
-/// one or more layers drawn on top of each other (body, shadow, glow...), each read from a row of a
-/// sprite sheet.
+/// All animations for one character or effect. Each state (Idle, Walk...) is drawn from either or
+/// both of:
+/// <list type="bullet">
+/// <item>sprite-sheet <see cref="AnimationStateDef.Layers"/> (the original system: each layer reads a
+/// row of a sheet, with its own timing), and</item>
+/// <item>frame art <see cref="AnimationStateDef.Tracks"/>: loose pictures, one per layer per frame,
+/// painted on the same canvas. Each track can also move per frame (offset, turn, scale around a
+/// pivot), follow another track, and carry effects. Made and tuned in the Animation Lab.</item>
+/// </list>
 /// </summary>
 [DefFolder("animations", "Animations")]
-[Tooltip("Sprite-sheet animations for a character or effect.")]
+[Tooltip("Animations for a character or effect: sprite sheets and / or layered frame art.")]
 public sealed class AnimationDef : Def
 {
+    [Tooltip("What it's for. Monsters should have Idle, Walk and Attack (missing ones play Idle).")]
+    public AnimationKind Kind { get; set; } = AnimationKind.Other;
+
+    [Tooltip("Draw size of every animation in the set (1 = as painted / as the sheet).")]
+    [Range(0.02, 8)] public float Scale { get; set; } = 1f;
+
+    [Group("Frame art"), Tooltip("Which way the frame art faces. It is mirrored automatically when facing the other way.")]
+    public Facing ArtFaces { get; set; } = Facing.Right;
+
+    [Group("Frame art"), Tooltip("Where the feet are on the frame art's canvas (pixels). This point stands on the cell. Empty = bottom middle.")]
+    public float? AnchorX { get; set; }
+
+    [Group("Frame art")]
+    public float? AnchorY { get; set; }
+
     public List<AnimationStateDef> States { get; set; } = new();
 
     public AnimationStateDef? Find(AnimState state) => States.FirstOrDefault(s => s.State == state);
+}
+
+/// <summary>Which animations each kind of set should have.</summary>
+public static class AnimationKinds
+{
+    public static IReadOnlyList<AnimState> Required(AnimationKind kind) => kind switch
+    {
+        AnimationKind.Monster => new[] { AnimState.Idle, AnimState.Walk, AnimState.Attack },
+        AnimationKind.Player => new[] { AnimState.Idle, AnimState.Walk },
+        _ => new[] { AnimState.Idle },
+    };
 }
 
 public sealed class AnimationStateDef
 {
     public AnimState State { get; set; }
 
-    [Tooltip("Drawn in list order: first is at the back.")]
+    [Tooltip("Sprite-sheet layers. Drawn in list order: first is at the back.")]
     public List<AnimationLayerDef> Layers { get; set; } = new();
 
-    public override string ToString() => $"{State} ({Layers.Count} layer{(Layers.Count == 1 ? "" : "s")})";
+    [Group("Frame art"), Tooltip("Frame-art layers (loose pictures). Drawn in list order: first is at the back.")]
+    public List<AnimationTrackDef> Tracks { get; set; } = new();
+
+    [Group("Frame art"), Tooltip("How long each frame of the frame art shows, in milliseconds.")]
+    [Range(1, 10000)] public int FrameDurationMs { get; set; } = 120;
+
+    [Group("Frame art"), Tooltip("Repeat forever. Off = play once and hold the last frame.")]
+    public bool Loop { get; set; } = true;
+
+    [Group("Frame art"), Tooltip("Play forward then backward (1-2-3-2-1).")]
+    public bool PingPong { get; set; }
+
+    [Group("Frame art"), Tooltip("Move smoothly between frames (offsets, turns and sizes glide instead of jumping).")]
+    public bool Tween { get; set; } = true;
+
+    /// <summary>Frames in the frame art (the longest track).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int FrameCount => Tracks.Count == 0 ? 0 : Math.Max(1, Tracks.Max(t => t.Frames.Count));
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasArt => Layers.Count > 0 || Tracks.Count > 0;
+
+    /// <summary>The frame art's timing as a layer, so it plays with the same clock as sheet layers.</summary>
+    public AnimationLayerDef TrackTiming() => new() { FrameCount = Math.Max(1, FrameCount), FrameDurationMs = FrameDurationMs, Loop = Loop, PingPong = PingPong };
+
+    public override string ToString() => $"{State} ({Layers.Count + Tracks.Count} layer{(Layers.Count + Tracks.Count == 1 ? "" : "s")})";
+}
+
+/// <summary>
+/// One layer of frame art (beak, body, left leg...): a picture per frame, all on the same canvas,
+/// plus how it moves on each frame.
+/// </summary>
+public sealed class AnimationTrackDef
+{
+    public string Name { get; set; } = "";
+
+    [Tooltip("One entry per frame. A frame with no picture keeps the picture before it.")]
+    public List<TrackFrame> Frames { get; set; } = new();
+
+    [Tooltip("Turns and size changes happen around this point (canvas pixels): a hip, a neck...")]
+    public float PivotX { get; set; }
+    public float PivotY { get; set; }
+
+    [Tooltip("Moves with this other layer (by name), like a beak on a head. Its own movement adds on top.")]
+    public string Follows { get; set; } = "";
+
+    [Range(0, 1)] public float Opacity { get; set; } = 1f;
+    public bool Hidden { get; set; }
+
+    public List<TrackEffect> Effects { get; set; } = new();
+
+    /// <summary>The picture shown on <paramref name="frame"/>: the nearest one at or before it (or the first one).</summary>
+    public string ImageAt(int frame)
+    {
+        for (int i = Math.Min(frame, Frames.Count - 1); i >= 0; i--)
+            if (!string.IsNullOrEmpty(Frames[i].Image)) return Frames[i].Image;
+        return Frames.FirstOrDefault(f => !string.IsNullOrEmpty(f.Image))?.Image ?? "";
+    }
+
+    /// <summary>The frame's movement (the last frame's if this track is shorter).</summary>
+    public TrackFrame At(int frame) => Frames.Count == 0 ? TrackFrame.Identity : Frames[Math.Clamp(frame, 0, Frames.Count - 1)];
+
+    public override string ToString() => string.IsNullOrEmpty(Name) ? "(layer)" : Name;
+}
+
+/// <summary>One frame of a frame-art layer: its picture and how it's moved on this frame.</summary>
+public sealed class TrackFrame
+{
+    public static readonly TrackFrame Identity = new();
+
+    [Texture, Tooltip("Empty = keep the picture of the frame before.")]
+    public string Image { get; set; } = "";
+
+    [Tooltip("Move (canvas pixels).")] public float X { get; set; }
+    public float Y { get; set; }
+    [Tooltip("Turn around the layer's pivot (degrees, clockwise).")] public float Rotation { get; set; }
+    [Tooltip("Size around the layer's pivot (1 = as painted).")] public float Scale { get; set; } = 1f;
+
+    public TrackFrame Copy() => new() { Image = Image, X = X, Y = Y, Rotation = Rotation, Scale = Scale };
+}
+
+/// <summary>Scroll: slides the art across itself and wraps round, kept inside the layer's own shape.</summary>
+public enum TrackEffectKind { Scroll }
+
+/// <summary>An effect on a frame-art layer. It runs on its own clock, smoothly across frame changes.</summary>
+public sealed class TrackEffect
+{
+    public TrackEffectKind Kind { get; set; } = TrackEffectKind.Scroll;
+    public bool Enabled { get; set; } = true;
+    [Tooltip("Canvas pixels per second, right (+) / left (-).")] public float SpeedX { get; set; } = 20f;
+    [Tooltip("Canvas pixels per second, down (+) / up (-).")] public float SpeedY { get; set; }
 }
 
 public sealed class AnimationLayerDef
@@ -151,8 +276,8 @@ public static class AnimationRules
     public static AnimState? Resolve(AnimationDef def, AnimState wanted)
     {
         foreach (var s in Chain(wanted))
-            if (def.Find(s) is { Layers.Count: > 0 }) return s;
-        return def.States.FirstOrDefault(s => s.Layers.Count > 0)?.State;
+            if (def.Find(s) is { HasArt: true }) return s;
+        return def.States.FirstOrDefault(s => s.HasArt)?.State;
     }
 
     private static IEnumerable<AnimState> Chain(AnimState s)

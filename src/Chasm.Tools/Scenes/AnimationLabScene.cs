@@ -17,14 +17,15 @@ using Num = System.Numerics;
 namespace Chasm.Tools.Scenes;
 
 /// <summary>
-/// Animation Lab: a test bench for monster animations. Pick a tile (the same list as the Map Editor,
-/// but read-only here), pick a monster, spawn it on a cell as a play monster (the out-of-combat
-/// version), then play any of its animations from buttons, turn it, slow it down, pause and step.
-/// Nothing here is saved.
+/// Animation Lab: a test bench for animations. Pick a tile (the same list as the Map Editor, only
+/// shown here), pick a monster, spawn it on a cell as a play monster (the out-of-combat version),
+/// play its animations, and tune them: size, timing, and for frame art the layers on a timeline
+/// (pictures, movement per frame, pivots, effects). Edits show live and are kept until Save writes
+/// them to the animation's file (see AnimationLabScene.Editing.cs).
 /// </summary>
-public sealed class AnimationLabScene : Scene
+public sealed partial class AnimationLabScene : Scene
 {
-    private const float PanelW = 380, MenuH = 24;
+    private const float PanelW = 400, MenuH = 24, TimelineH = 250;
 
     /// <summary>A monster standing on the tile out of combat.</summary>
     private sealed class PlayMonster
@@ -34,6 +35,7 @@ public sealed class AnimationLabScene : Scene
         public CellCoord Cell { get; set; }
         public Facing Facing { get; set; } = Facing.Right;
         public AnimState State { get; set; } = AnimState.Idle;
+        public Vector2 Feet => IsoGrid.CellCenter(Cell);
     }
 
     private readonly string? _startTile;
@@ -53,6 +55,9 @@ public sealed class AnimationLabScene : Scene
 
     public AnimationLabScene(string? tileId = null) => _startTile = tileId;
 
+    /// <summary>The timeline shows under the map while the selected monster plays frame art.</summary>
+    private bool TimelineShown => _tile is not null && _selected?.Anim.State is { Tracks.Count: > 0 };
+
     public override void OnEnter()
     {
         ToolContext.EnsureInitialized(Services);
@@ -60,23 +65,24 @@ public sealed class AnimationLabScene : Scene
         Services.Canvas.Region = () =>
         {
             var pp = Services.Graphics.PresentationParameters;
-            return _tile is null
-                ? new Rectangle(0, (int)MenuH, pp.BackBufferWidth, pp.BackBufferHeight - (int)MenuH)
-                : new Rectangle((int)PanelW, (int)MenuH, pp.BackBufferWidth - (int)PanelW, pp.BackBufferHeight - (int)MenuH);
+            if (_tile is null) return new Rectangle(0, (int)MenuH, pp.BackBufferWidth, pp.BackBufferHeight - (int)MenuH);
+            int bottom = TimelineShown ? (int)TimelineH : 0;
+            return new Rectangle((int)PanelW, (int)MenuH, pp.BackBufferWidth - (int)PanelW, pp.BackBufferHeight - (int)MenuH - bottom);
         };
         if (_startTile is not null && Services.Defs.TryGet<TileDef>(_startTile, out var t)) _tile = t;
-        _monsterId = Services.Defs.All<MonsterDef>().OrderBy(m => m.DisplayName).FirstOrDefault(m => m.Id == "turtle")?.Id
-            ?? Services.Defs.All<MonsterDef>().FirstOrDefault()?.Id;
+        _monsterId = Services.Defs.All<MonsterDef>().FirstOrDefault(m => m.Id == "turtle")?.Id ?? Services.Defs.All<MonsterDef>().FirstOrDefault()?.Id;
 
-        // Dev convenience for automated checks: CHASM_LAB=<monster>@<q>,<r>[:<State>[:zoom]]
+        // Dev convenience for automated checks: CHASM_LAB=<monster>@<q>,<r>[:<State>[:zoom[:<frame>]]]
         if (_tile is not null && Environment.GetEnvironmentVariable("CHASM_LAB") is { Length: > 0 } lab)
         {
             var parts = lab.Split('@', ':');
             if (parts.Length >= 2 && parts[1].Split(',') is [var q, var r] && int.TryParse(q, out int qi) && int.TryParse(r, out int ri))
             {
                 Spawn(parts[0], new CellCoord(qi, ri));
+                _monsterId = parts[0];
                 if (parts.Length >= 3 && Enum.TryParse<AnimState>(parts[2], true, out var st) && _selected is { } sel) PlayState(sel, st);
                 if (parts.Length >= 4 && parts[3] == "zoom" && _selected is { } z) _focusPending = z;
+                if (parts.Length >= 5 && int.TryParse(parts[4], out int fr) && _selected is { } h) { HoldAt(h, fr); _selTrack = 2; }
             }
         }
     }
@@ -94,6 +100,10 @@ public sealed class AnimationLabScene : Scene
         ToolContext.MenuBar(Services, _tile is null ? "Animation Lab" : $"Animation Lab - {_tile.DisplayName}", () =>
         {
             if (!ImGui.BeginMenu("Lab")) return;
+            if (ImGui.MenuItem("Save", "Ctrl+S", false, AnyUnsaved)) SaveAll();
+            if (ImGui.MenuItem("Undo", "Ctrl+Z", false, CanUndo)) Undo();
+            if (ImGui.MenuItem("Redo", "Ctrl+Y", false, CanRedo)) Redo();
+            ImGui.Separator();
             if (ImGui.MenuItem("Change tile...")) _tile = null;
             if (ImGui.MenuItem("Remove all monsters", null, false, _spawned.Count > 0)) { _spawned.Clear(); _selected = null; }
             ImGui.MenuItem("Grid", "F4", ref _grid);
@@ -105,27 +115,40 @@ public sealed class AnimationLabScene : Scene
         if (_tile is null) { TilePicker(); ToolContext.Wizards.Draw(); return; }
 
         Panel();
+        if (TimelineShown) Timeline(_selected!);
         ToolContext.Wizards.Draw();
         if (_focusPending is { } fp) { _focusPending = null; FocusOn(fp); }
+        EndOfFrameEdits();
         if (!IsTop) return;
 
         var input = Services.Input;
+        var io = ImGui.GetIO();
+        if (io.KeyCtrl && !io.WantTextInput)
+        {
+            if (ImGui.IsKeyPressed(ImGuiKey.S)) SaveAll();
+            if (ImGui.IsKeyPressed(ImGuiKey.Z)) { if (io.KeyShift) Redo(); else Undo(); }
+            if (ImGui.IsKeyPressed(ImGuiKey.Y)) Redo();
+        }
         UpdateView(input);
         bool overMap = input.MouseInCanvas && !input.MouseCapturedByUi && Services.Canvas.Area.Contains(input.MouseWindow);
         _hover = overMap && IsoGrid.CellAt(input.MouseCanvas.ToNumerics()) is var c && IsoGrid.InTile(c) ? c : null;
 
         if (!input.KeyboardCapturedByUi)
         {
-            if (input.KeyPressed(Keys.Escape)) _placing = false;
+            if (input.KeyPressed(Keys.Escape)) { _placing = false; _pick = Pick.None; }
             if (input.KeyPressed(Keys.F4)) _grid = !_grid;
-            if (input.KeyPressed(Keys.F)) Services.Canvas.ResetView();
+            if (input.KeyPressed(Keys.F) && !io.KeyCtrl) Services.Canvas.ResetView();
             if (input.KeyPressed(Keys.Delete) && _selected is not null) Remove(_selected);
         }
-        if (input.RightClicked) _placing = false;
-        if (input.LeftClicked && !ImGui.IsKeyDown(ImGuiKey.Space) && _hover is { } cell)
+        if (input.RightClicked) { _placing = false; _pick = Pick.None; }
+        if (input.LeftClicked && overMap && !ImGui.IsKeyDown(ImGuiKey.Space))
         {
-            if (_placing && _monsterId is not null) Spawn(_monsterId, cell);
-            else _selected = MonsterAt(input.MouseCanvas) ?? _selected;
+            if (_pick != Pick.None && _selected is not null) PickOnMap(_selected, input.MouseCanvas);
+            else if (_hover is { } cell)
+            {
+                if (_placing && _monsterId is not null) Spawn(_monsterId, cell);
+                else _selected = MonsterAt(input.MouseCanvas) ?? _selected;
+            }
         }
 
         if (!_paused) foreach (var m in _spawned) Advance(m, dt);
@@ -135,7 +158,7 @@ public sealed class AnimationLabScene : Scene
     {
         m.Anim.Update(dt);
         // One-shot animations (attacks...) go back to idle when they've played, like in the game.
-        if (_backToIdle && m.State != AnimState.Idle && m.Anim.Finished) PlayState(m, AnimState.Idle);
+        if (_backToIdle && m.Anim.HoldFrame is null && m.State != AnimState.Idle && m.Anim.Finished) PlayState(m, AnimState.Idle);
     }
 
     /// <summary>Zoom (Ctrl + scroll / pinch, + and -) and pan (scroll, middle drag, Space + drag).</summary>
@@ -161,12 +184,12 @@ public sealed class AnimationLabScene : Scene
     private void Spawn(string monsterId, CellCoord cell)
     {
         if (!Services.Defs.TryGet<MonsterDef>(monsterId, out var def)) return;
-        Services.Defs.TryGet<AnimationDef>(def.Animation, out var anim);
-        // Replace whatever stands on that cell.
-        _spawned.RemoveAll(x => x.Cell == cell);
+        var anim = WorkingFor(def.Animation);
+        _spawned.RemoveAll(x => x.Cell == cell);   // one per cell
         var m = new PlayMonster { Def = def, Anim = new AnimationPlayer(anim) { PlaceholderSize = new(90, 70), Speed = _speed }, Cell = cell };
         _spawned.Add(m);
         _selected = m;
+        _selTrack = -1;
     }
 
     private void Remove(PlayMonster m)
@@ -180,14 +203,14 @@ public sealed class AnimationLabScene : Scene
         var cell = IsoGrid.CellAt(canvasPos.ToNumerics());
         return _spawned.FirstOrDefault(m => m.Cell == cell)
             ?? _spawned.OrderByDescending(m => m.Cell.Q + m.Cell.R)
-                .FirstOrDefault(m => Vector2.Distance((Vector2)IsoGrid.CellCenter(m.Cell) - new Vector2(0, 30), canvasPos) < 60);
+                .FirstOrDefault(m => Vector2.Distance(m.Feet - new Vector2(0, 30), canvasPos) < 60);
     }
 
     /// <summary>Close up (4x) with the monster in the middle of the view.</summary>
     private void FocusOn(PlayMonster m, float zoom = 4f)
     {
         var canvas = Services.Canvas;
-        var at = (Vector2)IsoGrid.CellCenter(m.Cell) - new Vector2(0, 30);
+        var at = m.Feet - new Vector2(0, 40);
         canvas.Zoom = zoom;
         canvas.Pan = Vector2.Zero;
         canvas.UpdateDestination();
@@ -199,7 +222,20 @@ public sealed class AnimationLabScene : Scene
     {
         m.State = state;
         m.Anim.Speed = _speed;
+        m.Anim.HoldFrame = null;
         m.Anim.Play(state, restart: true);
+    }
+
+    /// <summary>Starts every monster using <paramref name="def"/> again (after timing / frame changes).</summary>
+    private void Restart(AnimationDef def)
+    {
+        foreach (var m in _spawned.Where(m => m.Anim.Def == def))
+        {
+            int? hold = m.Anim.HoldFrame;
+            m.Anim.Speed = _speed;
+            m.Anim.Play(m.State, restart: true);
+            if (hold is int h) m.Anim.HoldFrame = Math.Clamp(h, 0, Math.Max(0, (m.Anim.State?.FrameCount ?? 1) - 1));
+        }
     }
 
     // ------------------------------------------------------------------ panels
@@ -211,7 +247,7 @@ public sealed class AnimationLabScene : Scene
         ImGui.SetNextWindowSize(Ui.FitSize(620, 720));
         ImGui.Begin("##labstart", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoTitleBar);
         Ui.Title("Animation Lab");
-        Ui.Hint("Try out monster animations on a real tile. Pick a tile to stand them on (it's only shown here, not edited).");
+        Ui.Hint("Try out and tune animations on a real tile. Pick a tile to stand them on (it's only shown here, not edited).");
         Ui.Section("Pick a tile");
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##search", "search by name or id...", ref _tileSearch, 80);
@@ -226,18 +262,20 @@ public sealed class AnimationLabScene : Scene
         var io = ImGui.GetIO();
         ImGui.SetNextWindowPos(new Num.Vector2(0, MenuH));
         ImGui.SetNextWindowSize(new Num.Vector2(PanelW, io.DisplaySize.Y - MenuH));
-        ImGui.Begin("##labpanel", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings);
+        ImGui.Begin("##labpanel", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings);
+
+        SaveBar();
 
         Ui.Colored(Ui.Muted, "Tile");
         ImGui.SameLine();
         ImGui.TextUnformatted(_tile!.DisplayName);
-        ImGui.SameLine(PanelW - 96);
+        ImGui.SameLine(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - 80);
         if (ImGui.Button("Change...", new Num.Vector2(80, 0))) _tile = null;
 
         Ui.Section("Monsters");
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##ms", "search...", ref _monsterSearch, 60);
-        ImGui.BeginChild("mlist", new Num.Vector2(0, 150), ImGuiChildFlags.Borders);
+        ImGui.BeginChild("mlist", new Num.Vector2(0, 120), ImGuiChildFlags.Borders);
         foreach (var m in Services.Defs.All<MonsterDef>().OrderBy(m => m.DisplayName)
                      .Where(m => _monsterSearch.Length == 0 || m.DisplayName.Contains(_monsterSearch, StringComparison.OrdinalIgnoreCase) || m.Id.Contains(_monsterSearch, StringComparison.OrdinalIgnoreCase)))
         {
@@ -247,8 +285,8 @@ public sealed class AnimationLabScene : Scene
         ImGui.EndChild();
 
         if (_monsterId is null) ImGui.BeginDisabled();
-        if (_placing ? ImGui.Button("Placing... (click a cell, right-click to stop)", new Num.Vector2(-1, 36))
-                     : Ui.AccentButton("Spawn Play Monster", new Num.Vector2(-1, 36)))
+        if (_placing ? ImGui.Button("Placing... (click a cell, right-click to stop)", new Num.Vector2(-1, 34))
+                     : Ui.AccentButton("Spawn Play Monster", new Num.Vector2(-1, 34)))
             _placing = !_placing;
         if (_monsterId is null) ImGui.EndDisabled();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("A play monster is the out-of-combat version: the one that stands and wanders on a tile.\nClick cells to put them down (one per cell).");
@@ -259,8 +297,9 @@ public sealed class AnimationLabScene : Scene
             foreach (var m in _spawned.ToList())
             {
                 ImGui.PushID(m.GetHashCode());
-                if (ImGui.Selectable($"{m.Def.DisplayName}  ({m.Cell.Q},{m.Cell.R})", m == _selected, ImGuiSelectableFlags.None, new Num.Vector2(PanelW - 70, 0))) _selected = m;
-                ImGui.SameLine(PanelW - 46);
+                float w = ImGui.GetContentRegionAvail().X;
+                if (ImGui.Selectable($"{m.Def.DisplayName}  ({m.Cell.Q},{m.Cell.R})", m == _selected, ImGuiSelectableFlags.None, new Num.Vector2(w - 34, 0))) { _selected = m; _selTrack = -1; }
+                ImGui.SameLine(w - 22);
                 if (ImGui.SmallButton("x")) Remove(m);
                 ImGui.PopID();
             }
@@ -286,73 +325,60 @@ public sealed class AnimationLabScene : Scene
             if (ImGui.Button("Edit monster...")) ToolContext.Wizards.OpenEdit(m.Def);
             return;
         }
+        const float label = 70;
 
-        // A button for every animation it has.
-        ImGui.TextUnformatted("Animations");
-        float x = 0, avail = ImGui.GetContentRegionAvail().X;
-        foreach (var st in def.States.Where(s => s.Layers.Count > 0))
-        {
-            string label = st.State.ToString();
-            float w = ImGui.CalcTextSize(label).X + 24;
-            if (x > 0 && x + w <= avail) ImGui.SameLine(); else x = 0;
-            bool on = m.Anim.Playing == st.State;
-            if (on) ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
-            if (ImGui.Button(label, new Num.Vector2(w, 30))) PlayState(m, st.State);
-            if (on) ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{st.Layers.Count} layer(s), {st.Layers[0].FrameCount} frames, {st.Layers[0].FrameDurationMs} ms each{(st.Layers[0].Loop ? ", loops" : ", plays once")}");
-            x += w + ImGui.GetStyle().ItemSpacing.X;
-        }
-        var missing = Enum.GetValues<AnimState>().Where(s => def.Find(s) is not { Layers.Count: > 0 }).ToList();
-        if (missing.Count > 0)
-        {
-            ImGui.TextDisabled("Not made yet (falls back):");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(string.Join("\n", missing.Select(s => $"{s} -> plays {AnimationRules.Resolve(def, s)}")));
-            ImGui.TextWrapped(string.Join(", ", missing));
-        }
-
-        ImGui.Spacing();
-        ImGui.TextUnformatted($"Playing {m.Anim.Playing}, frame {m.Anim.Position + 1}{(m.Anim.Finished ? "  (finished)" : "")}");
-
-        ImGui.Spacing();
-        ImGui.TextUnformatted("Faces"); ImGui.SameLine(80);
+        // Preview only (not saved): facing and playback speed.
+        ImGui.TextUnformatted("Faces"); ImGui.SameLine(label);
         if (ImGui.RadioButton("Left", m.Facing == Facing.Left)) m.Facing = Facing.Left;
         ImGui.SameLine();
         if (ImGui.RadioButton("Right", m.Facing == Facing.Right)) m.Facing = Facing.Right;
-
-        ImGui.TextUnformatted("Speed"); ImGui.SameLine(80);
+        ImGui.TextUnformatted("Speed"); ImGui.SameLine(label);
         ImGui.SetNextItemWidth(-1);
-        if (ImGui.SliderFloat("##speed", ref _speed, 0.1f, 2f, "%.2fx"))
-            foreach (var s in _spawned) PlayState(s, s.State);   // the clocks take the speed when they start
-        if (ImGui.Button(_paused ? "Play" : "Pause", new Num.Vector2(80, 0))) _paused = !_paused;
-        ImGui.SameLine();
-        if (ImGui.Button("Step", new Num.Vector2(80, 0)))
+        if (ImGui.SliderFloat("##speed", ref _speed, 0.1f, 2f, "%.2fx  (preview)"))
+            foreach (var s in _spawned) { s.Anim.Speed = _speed; s.Anim.Play(s.State, restart: true); }
+        // Saved with the animation.
+        ImGui.TextUnformatted("Size"); ImGui.SameLine(label);
+        float size = def.Scale;
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderFloat("##size", ref size, 0.05f, 4f, "%.2fx", ImGuiSliderFlags.Logarithmic)) { def.Scale = size; Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draw size of every animation of this monster. Saved with the animation.");
+
+        AnimationButtons(m, def);
+
+        ImGui.Spacing();
+        string where = m.Anim.HoldFrame is int hf ? $"holding frame {hf + 1}" : $"frame {m.Anim.Position + 1}";
+        ImGui.TextUnformatted($"Playing {m.Anim.Playing}, {where}{(m.Anim.Finished ? "  (finished)" : "")}");
+        if (ImGui.Button(_paused || m.Anim.HoldFrame is not null ? "Play" : "Pause", new Num.Vector2(70, 0)))
         {
-            _paused = true;
-            var first = def.Find(m.Anim.Playing ?? AnimState.Idle)?.Layers.FirstOrDefault();
-            float step = (first?.FrameDurationMs ?? 100) / 1000f / Math.Max(0.01f, _speed);
-            foreach (var s in _spawned) Advance(s, step);
+            if (m.Anim.HoldFrame is not null) { m.Anim.HoldFrame = null; _paused = false; }
+            else _paused = !_paused;
         }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("One frame forward (pauses).");
         ImGui.SameLine();
-        if (ImGui.Button("Restart", new Num.Vector2(80, 0))) PlayState(m, m.State);
+        if (ImGui.Button("Step", new Num.Vector2(70, 0)))
+        {
+            if (m.Anim.HoldFrame is int h2) HoldAt(m, (h2 + 1) % Math.Max(1, m.Anim.State?.FrameCount ?? 1));
+            else
+            {
+                _paused = true;
+                var st = m.Anim.State;
+                int ms = st is { Tracks.Count: > 0 } ? st.FrameDurationMs : st?.Layers.FirstOrDefault()?.FrameDurationMs ?? 100;
+                foreach (var s in _spawned) Advance(s, ms / 1000f / Math.Max(0.01f, _speed));
+            }
+        }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("One frame forward.");
+        ImGui.SameLine();
+        if (ImGui.Button("Restart", new Num.Vector2(70, 0))) PlayState(m, m.State);
+        ImGui.SameLine();
+        if (ImGui.Button("Zoom in")) FocusOn(m);
         ImGui.Checkbox("Back to Idle after one-shot animations", ref _backToIdle);
 
-        if (ImGui.CollapsingHeader("Layers"))
+        if (m.Anim.State is { } state)
         {
-            var st = def.Find(m.Anim.Playing ?? AnimState.Idle);
-            if (st is not null)
-                for (int i = 0; i < st.Layers.Count; i++)
-                {
-                    var l = st.Layers[i];
-                    ImGui.TextWrapped($"{i + 1}. {Path.GetFileName(l.Texture)} row {l.Row}: {l.FrameCount} x {l.FrameWidth}x{l.FrameHeight}, {l.FrameDurationMs} ms"
-                        + $"{(l.Loop ? ", loop" : "")}{(l.PingPong ? ", ping-pong" : "")}{(l.Reverse ? ", reversed" : "")}{(l.Crossfade ? ", crossfade" : "")}");
-                }
+            if (state.Tracks.Count > 0) FrameArtInspector(m, def, state);
+            if (state.Layers.Count > 0) SheetLayers(m, def, state);
         }
-        if (ImGui.Button("Zoom in on it")) FocusOn(m);
-        ImGui.SameLine();
-        if (ImGui.Button("Edit animation...")) ToolContext.Wizards.OpenEdit(def);
-        ImGui.SameLine();
+        FeetAndKind(m, def);
+        ImGui.Spacing();
         if (ImGui.Button("Edit monster...")) ToolContext.Wizards.OpenEdit(m.Def);
     }
 
@@ -370,12 +396,13 @@ public sealed class AnimationLabScene : Scene
         }
         TileRenderer.QueueLayers(_queue, s, _tile);
         if (_grid) TileRenderer.QueueWalkGrid(_queue, s, _tile, 0.35f);
-        if (_hover is { } h)
+        if (_hover is { } h && _pick == Pick.None)
             TileRenderer.QueueCell(_queue, s, h, _placing ? new Color(120, 230, 140) * 0.55f : Color.White * 0.15f);
         if (_selected is { } sel)
-            _queue.Add(RenderLayer.Ground, 0, b => s.Draw.DiamondOutline(b, IsoGrid.CellCenter(sel.Cell), IsoGrid.CellWidth - 8, IsoGrid.CellHeight - 4, new Color(255, 220, 120), 2));
+            _queue.Add(RenderLayer.Ground, 0, b => s.Draw.DiamondOutline(b, sel.Feet, IsoGrid.CellWidth - 8, IsoGrid.CellHeight - 4, new Color(255, 220, 120), 2));
         foreach (var m in _spawned)
-            m.Anim.Draw(_queue, s.Textures, s.Draw, IsoGrid.CellCenter(m.Cell), m.Facing, Color.White, m.Def.DisplayName);
+            m.Anim.Draw(_queue, s.Textures, s.Draw, m.Feet, m.Facing, Color.White, m.Def.DisplayName);
+        if (_selected is { } se) QueueMarkers(se);
         _queue.Flush(batch);
     }
 }
