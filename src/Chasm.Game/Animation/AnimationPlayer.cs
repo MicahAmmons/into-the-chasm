@@ -40,6 +40,9 @@ public sealed class AnimationPlayer
 
     private readonly Dictionary<TrackEffect, MistCpu> _mistCpu = new();
 
+    /// <summary>Puffs this creature has let out (they drift on in the world).</summary>
+    public Puffs Puffs { get; } = new();
+
     /// <summary>Also draw the effect layers (fx_smoke / fx_trail / fx_emit blobs), in see-through red. Editors use it.</summary>
     public bool ShowEffectLayers { get; set; }
 
@@ -82,6 +85,7 @@ public sealed class AnimationPlayer
         _fxTime += dt;
         foreach (var c in _clocks) c.Update(dt);
         _trackClock?.Update(dt);
+        Puffs.Update(dt, _state?.Tracks.Where(t => !t.Hidden).SelectMany(t => t.Effects).Where(e => e.Enabled && e.Kind == TrackEffectKind.Puffs));
     }
 
     public void Draw(RenderQueue queue, TextureStore textures, Draw draw, Vector2 feet, Facing facing,
@@ -231,6 +235,25 @@ public sealed class AnimationPlayer
             var fx = mirror ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             float layerSort = sort + i * 0.001f;
 
+            // Puffs let out from this layer's shape: from here on they drift in the world.
+            foreach (var pe in track.Effects)
+            {
+                if (!pe.Enabled || pe.Kind != TrackEffectKind.Puffs) continue;
+                var look = MistLooks?.Invoke(pe) ?? MistLook.Plain;
+                var cloud = textures.Get(look.Texture);
+                if (textures.IsPlaceholder(cloud)) continue;
+                var pp = pose;
+                var picture = textures.Get(key);
+                Vector2 ToWorld(Vector2 artPt)
+                {
+                    var dd = (pp.Apply(artPt) - anchor) * setScale;
+                    if (mirror) dd.X = -dd.X;
+                    return feet + dd;
+                }
+                var puffColor = Chasm.Game.World.TileRenderer.ParseColor(look.Tint, Color.White) * (track.Opacity * (tint.A / 255f));
+                Puffs.Emit(pe, picture, ToWorld, setScale, mirror, look, NoiseSource.Of(cloud), puffColor, layerSort);
+            }
+
             // Mist from this layer's shape: behind the layer itself when it's art.
             foreach (var mist in track.Effects)
             {
@@ -288,6 +311,7 @@ public sealed class AnimationPlayer
             var drawTex = tex;
             queue.Add(layer, layerSort, b => b.Draw(drawTex, pos, null, color, rot, origin, scale, fx, 0), effect);
         }
+        Puffs.Draw(queue, layer);
     }
 
     /// <summary>Frames read across a row and continue onto the next row, like the original.</summary>

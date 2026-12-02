@@ -147,4 +147,13 @@ public class MistTests
         Assert.Equal("#ff00ff", MistMaterials.Resolve(own, 1, 2, reg).Tint);                              // own colour wins
         Assert.Equal(MistLook.Plain.Texture, MistMaterials.Resolve(home, 9, 9, reg).Texture);             // no such floor: plain mist
     }
+
+    [Fact]
+    public void Effect_layers_start_with_the_right_effect()
+    {
+        Assert.Equal(TrackEffectKind.Puffs, TrackEffect.ForRole(TrackRole.Emitter).Kind);
+        Assert.Equal(MistMode.Billow, TrackEffect.ForRole(TrackRole.Smoke).Mode);
+        Assert.Equal(MistMode.Trail, TrackEffect.ForRole(TrackRole.Trail).Mode);
+        Assert.True(TrackEffect.ForRole(TrackRole.Art).EdgeOnly);   // mist on painted art keeps the middle readable
+    }
 }

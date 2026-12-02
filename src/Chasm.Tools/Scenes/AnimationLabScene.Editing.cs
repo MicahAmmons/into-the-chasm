@@ -157,7 +157,7 @@ public sealed partial class AnimationLabScene
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Throw away the unsaved changes to {cur.DisplayName} (Undo brings them back).");
             }
         }
-        else if (_savedNoteTime > 0 && _savedNote is not null)
+        if (_savedNoteTime > 0 && _savedNote is not null)
         {
             _savedNoteTime -= ImGui.GetIO().DeltaTime;
             Ui.Colored(new Num.Vector4(0.55f, 0.95f, 0.6f, 1), _savedNote);
@@ -395,8 +395,26 @@ public sealed partial class AnimationLabScene
             if (ImGui.Checkbox($"{e.Kind}##en", ref en)) { e.Enabled = en; Edited(def); }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(e.Kind == TrackEffectKind.Scroll
                 ? "Scroll (placeholder): the art slides across itself and wraps round, inside the layer's own shape."
-                : "Mist: smoke from this layer's shape, spilling past its outline. Its look comes from the clouds (see Look).");
-            ImGui.SameLine(ImGui.GetContentRegionAvail().X - 18);
+                : e.Kind == TrackEffectKind.Mist ? "Mist: smoke from this layer's shape, spilling past its outline. Its look comes from the clouds (see Look)."
+                : "Puffs: puffs of cloud come out of this layer's shape and drift off. Once out they stay in the world, so a walking creature leaves a trail.");
+            ImGui.SameLine(ImGui.GetContentRegionAvail().X - 150);
+            if (ImGui.SmallButton("Same in all animations"))
+            {
+                int copied = 0;
+                foreach (var other in def.States.Where(st => st != state))
+                    foreach (var t in other.Tracks.Where(t => t.Name == track.Name))
+                    {
+                        int at = t.Effects.FindIndex(x => x.Kind == e.Kind);
+                        var copy = ChasmJson.Clone(e);
+                        if (at >= 0) t.Effects[at] = copy; else t.Effects.Add(copy);
+                        copied++;
+                    }
+                Edited(def);
+                _savedNote = copied == 0 ? $"No other animation has a layer called {track.Name}." : $"Copied to {track} in {copied} other animation(s).";
+                _savedNoteTime = 4;
+            }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Put this effect, as it is now, on the layer called '{track.Name}' in every other animation (replacing its {e.Kind} effect).");
+            ImGui.SameLine();
             if (ImGui.Button("x", new Num.Vector2(26, 0))) removeFx = i;
             if (e.Kind == TrackEffectKind.Scroll)
             {
@@ -405,13 +423,17 @@ public sealed partial class AnimationLabScene
                 if (ImGui.DragFloat2("##speed", ref sp, 0.5f, -2000, 2000, "%.0f px/s")) { e.SpeedX = sp.X; e.SpeedY = sp.Y; Edited(def); }
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip("Speed across (+ right) and down (+ down), canvas pixels per second.");
             }
-            else MistControls(m, def, e, label);
+            else if (e.Kind == TrackEffectKind.Mist) MistControls(m, def, e, label);
+            else PuffControls(m, def, e, label);
             ImGui.PopID();
             ImGui.Separator();
         }
         if (removeFx >= 0) { track.Effects.RemoveAt(removeFx); Edited(def); }
         if (ImGui.Button("+ Mist")) { track.Effects.Add(TrackEffect.MistFor(track.Role)); Edited(def); }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Smoke from this layer's shape: puffs drifting through it, made from the clouds (Look).");
+        ImGui.SameLine();
+        if (ImGui.Button("+ Puffs")) { track.Effects.Add(TrackEffect.ForRole(TrackRole.Emitter)); Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Puffs of cloud let out from this layer's shape (usually a small fx_emit_ dot).");
         ImGui.SameLine();
         if (track.Role == TrackRole.Art && ImGui.Button("+ Scroll")) { track.Effects.Add(new TrackEffect()); Edited(def); }
 
@@ -485,7 +507,37 @@ public sealed partial class AnimationLabScene
         if (ImGui.SliderFloat("##boil", ref boil, 0, 8, "%.2fx")) { e.Boil = boil; Edited(def); }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("How fast it churns / streams (1 = the clouds' own speed).");
 
-        // Look: which clouds it borrows from.
+        LookControls(m, def, e, label);
+    }
+
+    /// <summary>A Puffs effect's settings: how many, how long, how big, which way, and its look.</summary>
+    private void PuffControls(PlayMonster m, AnimationDef def, TrackEffect e, float label)
+    {
+        bool changed = false;
+        void Slider(string name, string id, Func<float> get, Action<float> set, float min, float max, string fmt, string tip, bool log = false)
+        {
+            float v = get();
+            ImGui.TextUnformatted(name); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
+            if (ImGui.SliderFloat(id, ref v, min, max, fmt, log ? ImGuiSliderFlags.Logarithmic : ImGuiSliderFlags.None)) { set(v); changed = true; }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(tip);
+        }
+        Slider("Rate", "##rate", () => e.Rate, v => e.Rate = v, 0, 120, "%.1f / s", "Puffs per second.");
+        Slider("Life", "##life", () => e.Life, v => e.Life = v, 0.1f, 8, "%.2f s", "How long each puff lasts.");
+        Slider("Size", "##s0", () => e.StartSize, v => e.StartSize = v, 1, 256, "%.0f px at first", "Size when it comes out (canvas pixels).", log: true);
+        Slider("", "##s1", () => e.EndSize, v => e.EndSize = v, 1, 512, "%.0f px at the end", "Size when it fades out (canvas pixels).", log: true);
+        Slider("Speed", "##spd", () => e.Speed, v => e.Speed = v, 0, 300, "%.0f px/s", "How fast they leave, in Direction (canvas pixels per second).");
+        Slider("Direction", "##pdir", () => e.Direction, v => e.Direction = v, 0, 360, "%.0f deg", "Which way they leave: 0 right, 90 down, 180 left, 270 up (as the art faces; it mirrors with the creature).");
+        Slider("Spread", "##spr", () => e.Spread, v => e.Spread = v, 0, 360, "%.0f deg", "How far either side of Direction they can go.");
+        Slider("Rise", "##rise", () => e.Rise, v => e.Rise = v, -100, 200, "%.0f px/s", "Drifting up like smoke (negative sinks).");
+        Slider("Wind", "##wind", () => e.Wind, v => e.Wind = v, 0, 2, "%.2f", "How much the clouds' own drift carries them (0 = not at all, 1 = with the clouds).");
+        Slider("Density", "##pden", () => e.Density, v => e.Density = v, 0, 1, "%.2f", "How thick each puff is.");
+        if (changed) Edited(def);
+        LookControls(m, def, e, label);
+    }
+
+    /// <summary>Where a mist or puffs effect gets its look: Home / Current / Fixed clouds, and an optional own colour.</summary>
+    private void LookControls(PlayMonster m, AnimationDef def, TrackEffect e, float label)
+    {
         int src = (int)e.Source;
         ImGui.TextUnformatted("Look"); ImGui.SameLine(label);
         for (int k = 0; k < Sources.Length; k++)

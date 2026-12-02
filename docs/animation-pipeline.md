@@ -69,6 +69,14 @@ Effects belong to a layer and run on their own clock, smoothly across frame chan
 
 - **Scroll** (placeholder): the art slides across itself and wraps round, inside the layer's own
   shape. Done on the CPU.
+- **Mist**: smoke from a layer's shape. Billow (churns, spills past the outline on every side) or
+  Trail (streams off one way, fanning out). Two layers of the clouds' texture drift through it.
+- **Puffs**: puffs of cloud let out from a layer's shape (usually an `fx_emit_` dot). Once out they
+  stay in the world, so a walking creature leaves a trail. All creatures share a cap on puffs alive.
+- Mist and Puffs take their look from the clouds (Home / Current / Fixed, see above). Effects
+  belong to a layer in one animation; **Same in all animations** copies one to the same-named
+  layer everywhere.
+- The lab's **Walk back and forth** shows trails being left behind.
 - Real effects (smoke...) are shaders: `content/shaders/game/*.fx`, compiled by the Windows build
   (see the README there). The lab's **Shader test** switch checks that shaders compile and load.
 

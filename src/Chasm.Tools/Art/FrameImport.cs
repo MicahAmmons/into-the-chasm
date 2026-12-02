@@ -72,7 +72,7 @@ public static class FrameImport
             {
                 var (cx, cy) = Centre(l.px, l.w, l.h);
                 track = new AnimationTrackDef { Name = l.name.Name, Role = l.name.Role, PivotX = cx, PivotY = cy };
-                if (l.name.Role is TrackRole.Smoke or TrackRole.Trail) track.Effects.Add(TrackEffect.MistFor(l.name.Role));
+                if (l.name.Role != TrackRole.Art) track.Effects.Add(TrackEffect.ForRole(l.name.Role));
                 state.Tracks.Add(track);
             }
             while (track.Frames.Count < o.Frame) { var c = track.Frames.Count > 0 ? track.Frames[^1].Copy() : new TrackFrame(); c.Image = ""; track.Frames.Add(c); }

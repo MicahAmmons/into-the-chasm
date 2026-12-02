@@ -168,8 +168,9 @@ public sealed class TrackFrame
 /// <summary>
 /// Scroll: slides the art across itself and wraps round, kept inside the layer's own shape.
 /// Mist: smoke from the layer's shape, spilling past its outline (billowing, or trailing off).
+/// Puffs: puffs of cloud come out of the layer's shape and drift off into the world.
 /// </summary>
-public enum TrackEffectKind { Scroll, Mist }
+public enum TrackEffectKind { Scroll, Mist, Puffs }
 
 /// <summary>An effect on a frame-art layer. It runs on its own clock, smoothly across frame changes.</summary>
 public sealed class TrackEffect
@@ -191,6 +192,16 @@ public sealed class TrackEffect
     [Group("Mist"), Range(0, 8), Tooltip("How fast it churns / streams (1 = the cloud's own speed).")] public float Boil { get; set; } = 1f;
     [Group("Mist"), Tooltip("Only near the outline: the middle of the shape stays clear.")] public bool EdgeOnly { get; set; }
 
+    // ---- Puffs (sizes and speeds in canvas pixels, like the art)
+    [Group("Puffs"), Range(0, 200), Tooltip("Puffs per second.")] public float Rate { get; set; } = 10f;
+    [Group("Puffs"), Range(0.1, 20), Tooltip("Seconds each puff lasts.")] public float Life { get; set; } = 1.6f;
+    [Group("Puffs"), Range(1, 512), Tooltip("Size when it comes out (canvas pixels).")] public float StartSize { get; set; } = 14f;
+    [Group("Puffs"), Range(1, 1024), Tooltip("Size when it's gone (canvas pixels).")] public float EndSize { get; set; } = 48f;
+    [Group("Puffs"), Range(0, 1000), Tooltip("How fast puffs leave (canvas pixels per second), in Direction.")] public float Speed { get; set; } = 30f;
+    [Group("Puffs"), Range(0, 360), Tooltip("How far either side of Direction they can go (degrees).")] public float Spread { get; set; } = 40f;
+    [Group("Puffs"), Range(-500, 500), Tooltip("Drift upwards like smoke (canvas pixels per second; negative sinks).")] public float Rise { get; set; } = 18f;
+    [Group("Puffs"), Range(0, 4), Tooltip("How much the clouds' own drift carries them (0 = not at all, 1 = with the clouds).")] public float Wind { get; set; } = 0.5f;
+
     // ---- Mist: look
     [Group("Mist look"), Tooltip("Home: the monster's home floor's clouds, wherever it goes. Current: the floor it's on. Fixed: the preset below.")]
     public MistSource Source { get; set; } = MistSource.Home;
@@ -198,6 +209,11 @@ public sealed class TrackEffect
     public string Preset { get; set; } = "";
     [Group("Mist look"), Tooltip("#RRGGBB over the clouds' own colour. Empty = the clouds' colour.")]
     public string? Tint { get; set; }
+
+    /// <summary>The effect a layer of this role starts with: puffs for emitters, mist for the rest.</summary>
+    public static TrackEffect ForRole(TrackRole role) => role == TrackRole.Emitter
+        ? new TrackEffect { Kind = TrackEffectKind.Puffs, Direction = 270, Density = 0.7f }
+        : MistFor(role);
 
     /// <summary>A new mist effect for a layer of this role (trails stream left by default; art smokes at the edge).</summary>
     public static TrackEffect MistFor(TrackRole role) => new()

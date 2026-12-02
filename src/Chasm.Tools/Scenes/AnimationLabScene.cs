@@ -35,7 +35,12 @@ public sealed partial class AnimationLabScene : Scene
         public CellCoord Cell { get; set; }
         public Facing Facing { get; set; } = Facing.Right;
         public AnimState State { get; set; } = AnimState.Idle;
-        public Vector2 Feet => IsoGrid.CellCenter(Cell);
+        /// <summary>Walking back and forth (to see trails left behind): how far along, and which way.</summary>
+        public bool Pacing { get; set; }
+        public float PaceAt { get; set; }
+        public int PaceDir { get; set; } = 1;
+        public Vector2 Feet => (Vector2)IsoGrid.CellCenter(Cell) + PaceOffset * PaceAt;
+        public static readonly Vector2 PaceOffset = new(IsoGrid.HalfW * 3, IsoGrid.HalfH * 3);   // three cells down-right
     }
 
     private readonly string? _startTile;
@@ -83,6 +88,7 @@ public sealed partial class AnimationLabScene : Scene
                 _monsterId = parts[0];
                 if (parts.Length >= 3 && Enum.TryParse<AnimState>(parts[2], true, out var st) && _selected is { } sel) PlayState(sel, st);
                 if (parts.Length >= 4 && parts[3] == "zoom" && _selected is { } z) _focusPending = z;
+                if (parts.Length >= 4 && parts[3] == "pace" && _selected is { } pm) { pm.Pacing = true; PlayState(pm, AnimState.Walk); }
                 if (parts.Length >= 5 && int.TryParse(parts[4], out int fr) && _selected is { } h) { HoldAt(h, fr); _selTrack = parts.Length >= 6 && int.TryParse(parts[5], out int tr) ? tr : 2; }
             }
         }
@@ -106,7 +112,7 @@ public sealed partial class AnimationLabScene : Scene
             if (ImGui.MenuItem("Redo", "Ctrl+Y", false, CanRedo)) Redo();
             ImGui.Separator();
             if (ImGui.MenuItem("Change tile...")) _tile = null;
-            if (ImGui.MenuItem("Remove all monsters", null, false, _spawned.Count > 0)) { _spawned.Clear(); _selected = null; }
+            if (ImGui.MenuItem("Remove all monsters", null, false, _spawned.Count > 0)) { foreach (var x in _spawned) x.Anim.Puffs.Clear(); _spawned.Clear(); _selected = null; }
             ImGui.MenuItem("Grid", "F4", ref _grid);
             if (ImGui.MenuItem("Fit view", "F")) Services.Canvas.ResetView();
             if (_tile is not null && ImGui.MenuItem("Open this tile in the Map Editor")) Services.Scenes.ResetTo(new MapEditorScene(_tile.Id));
@@ -157,9 +163,17 @@ public sealed partial class AnimationLabScene : Scene
 
     private void Advance(PlayMonster m, float dt)
     {
+        if (m.Pacing)
+        {
+            const float speed = 70f;   // world pixels per second
+            m.PaceAt += m.PaceDir * speed * dt / PlayMonster.PaceOffset.Length();
+            if (m.PaceAt >= 1) { m.PaceAt = 1; m.PaceDir = -1; }
+            if (m.PaceAt <= 0) { m.PaceAt = 0; m.PaceDir = 1; }
+            m.Facing = m.PaceDir > 0 ? Facing.Right : Facing.Left;
+        }
         m.Anim.Update(dt);
         // One-shot animations (attacks...) go back to idle when they've played, like in the game.
-        if (_backToIdle && m.Anim.HoldFrame is null && m.State != AnimState.Idle && m.Anim.Finished) PlayState(m, AnimState.Idle);
+        if (_backToIdle && !m.Pacing && m.Anim.HoldFrame is null && m.State != AnimState.Idle && m.Anim.Finished) PlayState(m, AnimState.Idle);
     }
 
     /// <summary>Zoom (Ctrl + scroll / pinch, + and -) and pan (scroll, middle drag, Space + drag).</summary>
@@ -197,6 +211,7 @@ public sealed partial class AnimationLabScene : Scene
 
     private void Remove(PlayMonster m)
     {
+        m.Anim.Puffs.Clear();
         _spawned.Remove(m);
         if (_selected == m) _selected = _spawned.LastOrDefault();
     }
@@ -313,6 +328,7 @@ public sealed partial class AnimationLabScene : Scene
         Ui.Section("View");
         ShaderTestRow();
         MistDrawRow();
+        Ui.Colored(Ui.Muted, $"Puffs alive: {Chasm.Game.Animation.Puffs.Alive} (at most {Chasm.Game.Animation.Puffs.MaxAlive})");
         if (ImGui.Checkbox("Show effect layers", ref _showFx)) foreach (var sp in _spawned) sp.Anim.ShowEffectLayers = _showFx;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draw the fx_ layers (where smoke, trails and puffs come from) in see-through red.");
         ImGui.Checkbox("Grid (F4)", ref _grid);
@@ -380,6 +396,14 @@ public sealed partial class AnimationLabScene : Scene
         ImGui.SameLine();
         if (ImGui.Button("Zoom in")) FocusOn(m);
         ImGui.Checkbox("Back to Idle after one-shot animations", ref _backToIdle);
+        bool pace = m.Pacing;
+        if (ImGui.Checkbox("Walk back and forth", ref pace))
+        {
+            m.Pacing = pace;
+            m.PaceAt = 0; m.PaceDir = 1;
+            PlayState(m, pace ? AnimState.Walk : AnimState.Idle);
+        }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Walks three cells and back, playing Walk: to see puffs and trails left behind.");
 
         if (m.Anim.State is { } state)
         {
@@ -409,7 +433,7 @@ public sealed partial class AnimationLabScene : Scene
         else Ui.ColoredWrapped(new Num.Vector4(1f, 0.6f, 0.4f, 1), Services.Shaders.Problem(TestShader) ?? "Shader missing.");
     }
 
-    private bool _mistOnGpu = true;
+    private bool _mistOnGpu = Environment.GetEnvironmentVariable("CHASM_MISTCPU") != "1";   // dev: CHASM_MISTCPU=1 starts on the CPU stand-in
 
     /// <summary>Which way the mist is drawn: the Mist shader (fast) or the CPU stand-in (same look, slower).</summary>
     private void MistDrawRow()
