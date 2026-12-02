@@ -312,6 +312,7 @@ public sealed partial class AnimationLabScene : Scene
 
         Ui.Section("View");
         ShaderTestRow();
+        MistDrawRow();
         if (ImGui.Checkbox("Show effect layers", ref _showFx)) foreach (var sp in _spawned) sp.Anim.ShowEffectLayers = _showFx;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draw the fx_ layers (where smoke, trails and puffs come from) in see-through red.");
         ImGui.Checkbox("Grid (F4)", ref _grid);
@@ -406,6 +407,24 @@ public sealed partial class AnimationLabScene : Scene
         bool ok = Services.Shaders.Get(TestShader) is not null;
         if (ok) Ui.Colored(new Num.Vector4(0.55f, 0.95f, 0.6f, 1), "Shader loaded: the monsters should ripple and glow cyan.");
         else Ui.ColoredWrapped(new Num.Vector4(1f, 0.6f, 0.4f, 1), Services.Shaders.Problem(TestShader) ?? "Shader missing.");
+    }
+
+    private bool _mistOnGpu = true;
+
+    /// <summary>Which way the mist is drawn: the Mist shader (fast) or the CPU stand-in (same look, slower).</summary>
+    private void MistDrawRow()
+    {
+        var shader = Services.Shaders.Get("Mist");
+        if (shader is null) ImGui.BeginDisabled();
+        bool gpu = _mistOnGpu && shader is not null;
+        if (ImGui.Checkbox("Mist on the graphics card", ref gpu)) _mistOnGpu = gpu;
+        if (shader is null) ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(shader is null
+                ? "The Mist shader isn't compiled yet (" + Services.Shaders.Problem("Mist") + ")\nThe CPU stand-in draws it meanwhile: same look, slower."
+                : "Off: the CPU stand-in draws the mist instead (same look, slower). For comparing.");
+        if (shader is null) { ImGui.SameLine(); Ui.Colored(Ui.Muted, "(CPU stand-in)"); }
+        foreach (var m in _spawned) m.Anim.MistShader = gpu ? shader : null;
     }
 
     // ------------------------------------------------------------------ draw

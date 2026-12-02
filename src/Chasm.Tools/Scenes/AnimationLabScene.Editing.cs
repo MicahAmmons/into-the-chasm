@@ -411,7 +411,7 @@ public sealed partial class AnimationLabScene
         }
         if (removeFx >= 0) { track.Effects.RemoveAt(removeFx); Edited(def); }
         if (ImGui.Button("+ Mist")) { track.Effects.Add(TrackEffect.MistFor(track.Role)); Edited(def); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Smoke from this layer's shape. Shown still for now (its shape, reach and colour); it starts moving in the next step.");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Smoke from this layer's shape: puffs drifting through it, made from the clouds (Look).");
         ImGui.SameLine();
         if (track.Role == TrackRole.Art && ImGui.Button("+ Scroll")) { track.Effects.Add(new TrackEffect()); Edited(def); }
 
@@ -478,9 +478,9 @@ public sealed partial class AnimationLabScene
         bool edge = e.EdgeOnly;
         if (ImGui.Checkbox("Edge only", ref edge)) { e.EdgeOnly = edge; Edited(def); }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Only near the outline: the middle of the shape stays clear.");
-        ImGui.TextDisabled("Moves in the next step:");
         ImGui.TextUnformatted("Puff size"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
         if (ImGui.SliderFloat("##puff", ref puff, 0.1f, 8, "%.2fx", ImGuiSliderFlags.Logarithmic)) { e.PuffSize = puff; Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Size of the puffs (1 = about the clouds' own size).");
         ImGui.TextUnformatted("Boil"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
         if (ImGui.SliderFloat("##boil", ref boil, 0, 8, "%.2fx")) { e.Boil = boil; Edited(def); }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("How fast it churns / streams (1 = the clouds' own speed).");

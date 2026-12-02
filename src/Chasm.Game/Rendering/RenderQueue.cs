@@ -31,10 +31,18 @@ public sealed class RenderQueue
         public int Sequence;
         public Effect? Effect;
         public Action<SpriteBatch> DrawAction;
+        public Action? Prepare;
     }
 
     public void Add(RenderLayer layer, float sortY, Action<SpriteBatch> draw, Effect? effect = null) =>
         _entries.Add(new Entry { Layer = (int)layer, SortY = sortY, Sequence = _sequence++, Effect = effect, DrawAction = draw });
+
+    /// <summary>
+    /// A draw with its own shader settings: <paramref name="prepare"/> sets the shader's parameters
+    /// (and any extra textures) just before it, in a batch of its own.
+    /// </summary>
+    public void AddWithSettings(RenderLayer layer, float sortY, Action<SpriteBatch> draw, Effect effect, Action prepare) =>
+        _entries.Add(new Entry { Layer = (int)layer, SortY = sortY, Sequence = _sequence++, Effect = effect, DrawAction = draw, Prepare = prepare });
 
     /// <summary>Convenience for a plain sprite.</summary>
     public void Sprite(RenderLayer layer, float sortY, Texture2D tex, Rectangle dest, Rectangle? src, Color tint,
@@ -55,10 +63,11 @@ public sealed class RenderQueue
         bool open = false;
         foreach (var e in _entries)
         {
-            if (!open || e.Effect != current)
+            if (!open || e.Effect != current || e.Prepare is not null)
             {
                 if (open) batch.End();
                 current = e.Effect;
+                e.Prepare?.Invoke();
                 batch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, null, null, current, transform);
                 open = true;
             }

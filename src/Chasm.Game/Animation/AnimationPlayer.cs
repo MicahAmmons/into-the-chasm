@@ -35,6 +35,11 @@ public sealed class AnimationPlayer
     /// <summary>Where mist effects get their look (the monster's home floor, the floor it's on...). Null = plain white mist.</summary>
     public Func<TrackEffect, MistLook>? MistLooks { get; set; }
 
+    /// <summary>The compiled Mist shader, if there is one. Null = the CPU stand-in draws the mist (slower, same look).</summary>
+    public Effect? MistShader { get; set; }
+
+    private readonly Dictionary<TrackEffect, MistCpu> _mistCpu = new();
+
     /// <summary>Also draw the effect layers (fx_smoke / fx_trail / fx_emit blobs), in see-through red. Editors use it.</summary>
     public bool ShowEffectLayers { get; set; }
 
@@ -235,7 +240,41 @@ public sealed class AnimationPlayer
                 var shape = MistShapes.ShapeOf(field, mist);
                 var mistColor = Chasm.Game.World.TileRenderer.ParseColor(look.Tint, Color.White) * (look.Opacity * track.Opacity) * (tint.A / 255f);
                 var mistOrigin = new Vector2(mirror ? field.Width - (track.PivotX + field.Pad) : track.PivotX + field.Pad, track.PivotY + field.Pad);
-                queue.Add(layer, layerSort - (art ? 0.0004f : 0), b => b.Draw(shape, pos, null, mistColor, rot, mistOrigin, scale, fx, 0), effect);
+                float mistSort = layerSort - (art ? 0.0004f : 0);
+                var noiseTex = textures.Get(look.Texture);
+                if (textures.IsPlaceholder(noiseTex))
+                {
+                    // No cloud texture to move it with: just the still shape.
+                    queue.Add(layer, mistSort, b => b.Draw(shape, pos, null, mistColor, rot, mistOrigin, scale, fx, 0), effect);
+                    continue;
+                }
+                var motion = MistMotion.For(mist, look, _fxTime);
+                var noiseStats = NoiseSource.Of(noiseTex);
+                if (MistShader is { } sh)
+                {
+                    var size = new Vector2(shape.Width, shape.Height);
+                    queue.AddWithSettings(layer, mistSort, b => b.Draw(shape, pos, null, mistColor, rot, mistOrigin, scale, fx, 0), sh, () =>
+                    {
+                        sh.Parameters["NoiseTexture"]?.SetValue(noiseStats.Texture);
+                        sh.Parameters["ShapeSize"]?.SetValue(size);
+                        sh.Parameters["Offset1"]?.SetValue(motion.Offset1);
+                        sh.Parameters["Offset2"]?.SetValue(motion.Offset2);
+                        sh.Parameters["Scale1"]?.SetValue(motion.Scale1);
+                        sh.Parameters["Scale2"]?.SetValue(motion.Scale2);
+                        sh.Parameters["Dir"]?.SetValue(motion.Dir);
+                        sh.Parameters["Stretch"]?.SetValue(motion.Stretch);
+                        sh.Parameters["Trail"]?.SetValue(motion.Trail ? 1f : 0f);
+                        sh.Parameters["NoiseLow"]?.SetValue(noiseStats.Low);
+                        sh.Parameters["NoiseInvRange"]?.SetValue(1f / (noiseStats.High - noiseStats.Low));
+                        sh.GraphicsDevice.SamplerStates[1] = SamplerState.LinearWrap;
+                    });
+                }
+                else
+                {
+                    if (!_mistCpu.TryGetValue(mist, out var cpu)) _mistCpu[mist] = cpu = new MistCpu();
+                    var moving = cpu.Draw(shape, noiseStats, motion);
+                    queue.Add(layer, mistSort, b => b.Draw(moving, pos, null, mistColor, rot, mistOrigin, scale, fx, 0), effect);
+                }
             }
 
             if (!art)

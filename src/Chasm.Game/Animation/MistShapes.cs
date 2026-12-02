@@ -89,7 +89,8 @@ public static class MistShapes
             return outp;
         }
 
-        // Trail: the shape smeared downwind, thinning as it goes (each pixel looks back upwind).
+        // Trail: the shape smeared downwind, fanning out and thinning evenly as it goes (each pixel
+        // looks back upwind; the further back, the wider the shape it can catch).
         float rad = MathHelper.ToRadians(e.Direction);
         float dx = MathF.Cos(rad), dy = MathF.Sin(rad);
         int steps = Math.Clamp((int)(reach / 1.5f), 4, 96);
@@ -102,8 +103,9 @@ public static class MistShapes
                     float t = s / (float)steps, back = t * reach;
                     int sx = (int)MathF.Round(x - dx * back), sy = (int)MathF.Round(y - dy * back);
                     if (sx < 0 || sy < 0 || sx >= w || sy >= h) break;
-                    float inside = d[sy * w + sx] <= 0 ? (e.EdgeOnly ? Body(d[sy * w + sx]) : 1) : Math.Clamp(1 - d[sy * w + sx] / 3f, 0, 1);
-                    float v = inside * (1 - t) * (1 - t);
+                    float dist = d[sy * w + sx];
+                    float inside = dist <= 0 ? (e.EdgeOnly ? Body(dist) : 1) : Math.Clamp(1 - (dist - back * 0.22f) / 4f, 0, 1);
+                    float v = inside * (1 - t * t);   // holds its thickness, then thins towards the reach
                     if (v > best) best = v;
                 }
                 outp[y * w + x] = best * e.Density;
