@@ -10,17 +10,55 @@
   "FlipX": false,
   "FlipY": false,
   "Warp": null,
+  "Depth": 7,
+  "MaxRun": 12,
   "LeftShade": 1,
   "RightShade": 0.72,
   "RightTexture": "",
-  "Depth": 7,
-  "MaxRun": 12,
   "SkewFaces": true,
-  "CornerBlend": 34,
-  "EndCaps": "Soft",
-  "EndCapSoftness": 70,
-  "EndCapStencil": "stencils/notch_right.png",
+  "OuterCorners": [
+    {
+      "Name": "Corner",
+      "Style": "Bevel",
+      "Lean": 0,
+      "Blend": 34,
+      "BevelWidth": 14,
+      "BevelShade": null,
+      "Highlight": 0.25,
+      "HighlightWidth": 4
+    }
+  ],
+  "InnerCorners": [
+    {
+      "Name": "Notch",
+      "Lean": 0,
+      "Blend": 34,
+      "Shadow": 0.3,
+      "ShadowWidth": 26
+    }
+  ],
+  "EndCapVariants": [
+    {
+      "Name": "Straight edge",
+      "Style": "Soft",
+      "Softness": 70,
+      "Rows": [
+        {
+          "Mode": "Stencil",
+          "Stencil": "stencils/notch_right.png",
+          "Rotation": 0,
+          "OffsetX": 0,
+          "OffsetY": 0,
+          "Scale": 1,
+          "FlipY": false
+        }
+      ],
+      "Combo": "",
+      "IsStraight": false
+    }
+  ],
   "Rim": true,
-  "RimHeight": 12,
+  "RimHeight": 2,
+  "Approved": [],
   "Notes": ""
 }

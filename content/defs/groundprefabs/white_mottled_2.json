@@ -1,0 +1,37 @@
+{
+  "Id": "white_mottled_2",
+  "Name": "lvl 1 grass",
+  "Category": "Ground",
+  "Layers": [
+    {
+      "Id": "layer_1",
+      "Name": "Base",
+      "Enabled": true,
+      "Texture": "ground/base/white_mottled.png",
+      "Tint": "#29ff86",
+      "Opacity": 1,
+      "Scale": 0.7,
+      "Rotation": 0,
+      "OffsetX": 16,
+      "OffsetY": 0,
+      "FlipX": false,
+      "Patches": false,
+      "PatchSize": 180,
+      "PatchAmount": 0.4,
+      "PatchSoftness": 0.35,
+      "PatchSeed": 1,
+      "PatchKey": ""
+    }
+  ],
+  "EdgeSoftness": 0,
+  "EdgeShade": 0.09,
+  "EdgeShadeWidth": 36,
+  "Transition": 28,
+  "Approved": [
+    "Base",
+    "Details",
+    "Edge",
+    "Meeting"
+  ],
+  "Notes": ""
+}

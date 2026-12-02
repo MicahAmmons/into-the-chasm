@@ -52,14 +52,32 @@
   "Materials": [],
   "Prefabs": [],
   "WallDownFade": {
-    "Start": 0,
-    "Length": 3.32,
-    "Angle": "Auto"
+    "Start": 0.59,
+    "Length": 4.24,
+    "Angle": "Auto",
+    "Curve": 0.82,
+    "Haze": 0.72,
+    "HazeColor": "#a8acbc",
+    "BottomEdges": [
+      {
+        "Name": "Shape 1",
+        "Stencil": "stencils/bottom edges/wavy.png",
+        "Offset": 0.76,
+        "Height": 87,
+        "Repeat": 281,
+        "FlipX": false,
+        "Hardness": 0.07
+      }
+    ]
   },
   "WallUpFade": {
     "Start": 1,
     "Length": 1.5,
-    "Angle": "Auto"
+    "Angle": "Auto",
+    "Curve": 1,
+    "Haze": 0,
+    "HazeColor": "#a8acbc",
+    "BottomEdges": []
   },
   "WallsDown": [
     {
@@ -69,11 +87,23 @@
         "Start": 1,
         "Length": 1.5,
         "Angle": "Auto",
+<<<<<<< Updated upstream
+=======
+        "Curve": 1,
+        "Haze": 0,
+        "HazeColor": "#a8acbc",
+>>>>>>> Stashed changes
         "BottomEdges": []
       }
     }
   ],
   "WallsUp": [],
+  "GroundWalkable": [
+    {
+      "Prefab": "white_mottled"
+    }
+  ],
+  "GroundUnwalkable": [],
   "Archived": false,
   "Notes": ""
 }

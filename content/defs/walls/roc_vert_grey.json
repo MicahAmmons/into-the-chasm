@@ -10,6 +10,8 @@
   "FlipX": false,
   "FlipY": false,
   "Warp": null,
+  "Slant": 0.35,
+  "Recede": 0,
   "Depth": 6,
   "MaxRun": 14,
   "LeftShade": 0.99,
@@ -42,7 +44,44 @@
       "Name": "End",
       "Style": "None",
       "Softness": 48,
-      "Stencil": "stencils/half_circle_top.png"
+      "Rows": [
+        {
+          "Mode": "Stencil",
+          "Stencil": "stencils/half_circle_top.png",
+          "Rotation": 0,
+          "OffsetX": 0,
+          "OffsetY": 0,
+          "Scale": 1,
+          "FlipY": false,
+          "FlipX": false
+        }
+      ],
+      "Combo": "",
+      "IsStraight": true
+    },
+    {
+      "Name": "1_6_5",
+      "Style": "Stencil",
+      "Softness": 48,
+      "Rows": [],
+      "Combo": "1_6_5",
+      "IsStraight": false
+    },
+    {
+      "Name": "1_6_6",
+      "Style": "Stencil",
+      "Softness": 48,
+      "Rows": [],
+      "Combo": "1_6_6",
+      "IsStraight": false
+    },
+    {
+      "Name": "1_6_7",
+      "Style": "Stencil",
+      "Softness": 48,
+      "Rows": [],
+      "Combo": "1_6_7",
+      "IsStraight": false
     }
   ],
   "Rim": false,

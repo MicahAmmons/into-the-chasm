@@ -1,0 +1,67 @@
+{
+  "Id": "end_2",
+  "Name": "End 2",
+  "Rows": [
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/End 2/cell 1.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/End 2/cell 2.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/End 2/cell 3.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/End 2/cell 4.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/End 2/cell 5.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    },
+    {
+      "Mode": "Stencil",
+      "Stencil": "stencils/end caps/End 2/cell 6.png",
+      "Rotation": 0,
+      "OffsetX": 0,
+      "OffsetY": 0,
+      "Scale": 1,
+      "FlipY": false,
+      "FlipX": false
+    }
+  ],
+  "Notes": ""
+}

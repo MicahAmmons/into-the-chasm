@@ -10,6 +10,7 @@
   "Props": [],
   "CloudOverrides": [],
   "WallPaint": [],
+  "GroundPaint": [],
   "WallVariants": [],
   "Archived": false,
   "BackgroundColor": "#ffffff",
@@ -51,7 +52,8 @@
     "# # # # # # # # . . # # # # # #",
     " # # # # # # # # . . # # # # #",
     "# # # # # # # # # . . # # # # #",
-    " # # # # # # # # . . . # # # #"
+    " # # # # # # # # . . . # # # #",
+    "# # # # # # # # . . . # # # # #"
   ],
   "Placements": [],
   "OnMap": false,
