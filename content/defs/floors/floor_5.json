@@ -87,12 +87,9 @@
         "Start": 1,
         "Length": 1.5,
         "Angle": "Auto",
-<<<<<<< Updated upstream
-=======
         "Curve": 1,
         "Haze": 0,
         "HazeColor": "#a8acbc",
->>>>>>> Stashed changes
         "BottomEdges": []
       }
     }
