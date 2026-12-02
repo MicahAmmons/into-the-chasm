@@ -14,11 +14,29 @@
       "Tint": "#53ffff",
       "Opacity": 1,
       "Blend": "Normal",
-      "Speed": 77,
+      "Speed": 0,
       "Direction": 0,
       "Scale": 1,
       "Mirror": false,
       "Pattern": "Scroll",
+      "PatternAmount": 40,
+      "PatternCycle": 8,
+      "RippleLength": 320
+    },
+    {
+      "Id": "cloud_5",
+      "Name": "Bottom clouds 5",
+      "Enabled": true,
+      "Prefab": "",
+      "Texture": "backgrounds/clouds/cloud_sea_seamless_2208.png",
+      "Tint": "#f05aff",
+      "Opacity": 0.98,
+      "Blend": "Normal",
+      "Speed": 20,
+      "Direction": 0,
+      "Scale": 1,
+      "Mirror": false,
+      "Pattern": "Shimmer",
       "PatternAmount": 40,
       "PatternCycle": 8,
       "RippleLength": 320
@@ -32,7 +50,7 @@
       "Tint": "#ffffff",
       "Opacity": 1,
       "Blend": "Normal",
-      "Speed": 10,
+      "Speed": 2,
       "Direction": 330.25513,
       "Scale": 1,
       "Mirror": false,
@@ -68,7 +86,7 @@
       "Tint": "#ffffff",
       "Opacity": 1,
       "Blend": "Normal",
-      "Speed": 55,
+      "Speed": 10,
       "Direction": 310.91437,
       "Scale": 0.34,
       "Mirror": false,
@@ -88,8 +106,8 @@
   "Materials": [],
   "Prefabs": [],
   "WallDownFade": {
-    "Start": 0.05,
-    "Length": 1.33,
+    "Start": 0,
+    "Length": 1.53,
     "Angle": "Auto",
     "Curve": 0.56,
     "Haze": 0.96,
@@ -104,7 +122,8 @@
         "FlipX": false,
         "Hardness": 0.25
       }
-    ]
+    ],
+    "BottomPattern": ""
   },
   "WallUpFade": {
     "Start": 1,
@@ -113,7 +132,8 @@
     "Curve": 1,
     "Haze": 0,
     "HazeColor": "#a8acbc",
-    "BottomEdges": []
+    "BottomEdges": [],
+    "BottomPattern": ""
   },
   "WallsDown": [
     {
@@ -126,7 +146,8 @@
         "Curve": 1,
         "Haze": 0,
         "HazeColor": "#a8acbc",
-        "BottomEdges": []
+        "BottomEdges": [],
+        "BottomPattern": ""
       }
     }
   ],

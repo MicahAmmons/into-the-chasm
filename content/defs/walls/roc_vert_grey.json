@@ -18,11 +18,12 @@
   "RightShade": 0.71,
   "RightTexture": "",
   "SkewFaces": true,
+  "WrapCorners": true,
   "OuterCorners": [
     {
       "Name": "Corner",
       "Style": "Seam",
-      "Lean": -0,
+      "Lean": 0,
       "Blend": 0,
       "BevelWidth": 14,
       "BevelShade": null,
@@ -34,9 +35,10 @@
     {
       "Name": "Notch",
       "Lean": 0,
-      "Blend": 6,
-      "Shadow": 0.15,
-      "ShadowWidth": 18
+      "Blend": 0,
+      "Shadow": 0,
+      "ShadowWidth": 18,
+      "ShadowDepth": 1.5
     }
   ],
   "EndCapVariants": [
