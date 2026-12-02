@@ -308,6 +308,7 @@ public sealed partial class AnimationLabScene : Scene
         if (_selected is { } sel) MonsterControls(sel);
 
         Ui.Section("View");
+        ShaderTestRow();
         ImGui.Checkbox("Grid (F4)", ref _grid);
         ImGui.SameLine();
         if (ImGui.Button("Fit (F)")) Services.Canvas.ResetView();
@@ -382,6 +383,24 @@ public sealed partial class AnimationLabScene : Scene
         if (ImGui.Button("Edit monster...")) ToolContext.Wizards.OpenEdit(m.Def);
     }
 
+    // ------------------------------------------------------------------ shader test
+
+    private const string TestShader = "ShaderTest";
+    private bool _shaderTest = Environment.GetEnvironmentVariable("CHASM_SHADERTEST") == "1";   // dev: start with it on
+
+    /// <summary>Draws the monsters through the test shader (a cyan ripple) to prove shaders compile and load.</summary>
+    private void ShaderTestRow()
+    {
+        ImGui.Checkbox("Shader test", ref _shaderTest);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draws the monsters through a test shader: a sideways ripple and a pulsing cyan glow.\nIf you see that, shaders work.");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Reload shaders")) Services.Shaders.Reload();
+        if (!_shaderTest) return;
+        bool ok = Services.Shaders.Get(TestShader) is not null;
+        if (ok) Ui.Colored(new Num.Vector4(0.55f, 0.95f, 0.6f, 1), "Shader loaded: the monsters should ripple and glow cyan.");
+        else Ui.ColoredWrapped(new Num.Vector4(1f, 0.6f, 0.4f, 1), Services.Shaders.Problem(TestShader) ?? "Shader missing.");
+    }
+
     // ------------------------------------------------------------------ draw
 
     public override void Draw(SpriteBatch batch)
@@ -400,8 +419,10 @@ public sealed partial class AnimationLabScene : Scene
             TileRenderer.QueueCell(_queue, s, h, _placing ? new Color(120, 230, 140) * 0.55f : Color.White * 0.15f);
         if (_selected is { } sel)
             _queue.Add(RenderLayer.Ground, 0, b => s.Draw.DiamondOutline(b, sel.Feet, IsoGrid.CellWidth - 8, IsoGrid.CellHeight - 4, new Color(255, 220, 120), 2));
+        var test = _shaderTest ? s.Shaders.Get(TestShader) : null;
+        test?.Parameters["Time"]?.SetValue((float)s.TotalTime);
         foreach (var m in _spawned)
-            m.Anim.Draw(_queue, s.Textures, s.Draw, m.Feet, m.Facing, Color.White, m.Def.DisplayName);
+            m.Anim.Draw(_queue, s.Textures, s.Draw, m.Feet, m.Facing, Color.White, m.Def.DisplayName, effect: test);
         if (_selected is { } se) QueueMarkers(se);
         _queue.Flush(batch);
     }

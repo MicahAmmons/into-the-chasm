@@ -48,8 +48,9 @@ Tools > Animation Lab, pick a tile, pick the monster, **Spawn Play Monster**.
 Effects belong to a layer and run on their own clock, smoothly across frame changes.
 
 - **Scroll** (placeholder): the art slides across itself and wraps round, inside the layer's own
-  shape. Done on the CPU for now. Real effects (smoke...) will need shaders, which need a shader
-  compiler (MonoGame's `mgfxc`) set up on the PC that builds them.
+  shape. Done on the CPU.
+- Real effects (smoke...) are shaders: `content/shaders/game/*.fx`, compiled by the Windows build
+  (see the README there). The lab's **Shader test** switch checks that shaders compile and load.
 
 ## Sprite sheets
 
