@@ -1,0 +1,42 @@
+{
+  "Id": "bird",
+  "Name": "Bird",
+  "Description": "Experimental: the test monster for the frame-art animation pipeline.",
+  "Animation": "bird",
+  "Icon": "",
+  "Element": "",
+  "Health": 8,
+  "AP": 2,
+  "MP": 4,
+  "Initiative": 15,
+  "Resistances": [],
+  "Abilities": [
+    "slam"
+  ],
+  "AiPriorities": [
+    {
+      "$type": "UseAbility",
+      "Ability": "slam",
+      "Target": "NearestEnemy"
+    },
+    {
+      "$type": "MoveToward",
+      "Target": "NearestEnemy",
+      "StopAtDistance": 1
+    },
+    {
+      "$type": "UseAbility",
+      "Ability": "slam",
+      "Target": "NearestEnemy"
+    }
+  ],
+  "SummonApCost": 2,
+  "SummonRange": 2,
+  "Summon": {
+    "BaseDailyUses": 1,
+    "BaseOnField": 1,
+    "XpPerSummon": 10,
+    "AffinityLevels": []
+  },
+  "Notes": ""
+}

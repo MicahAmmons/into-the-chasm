@@ -1,6 +1,7 @@
 {
   "Id": "turtle",
   "Name": "Turtle",
+  "Kind": "Monster",
   "States": [
     {
       "State": "Idle",

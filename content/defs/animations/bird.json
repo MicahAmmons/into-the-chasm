@@ -1,0 +1,969 @@
+{
+  "Id": "bird",
+  "Name": "Bird",
+  "Kind": "Monster",
+  "Scale": 0.3333,
+  "ArtFaces": "Right",
+  "AnchorX": 292.0,
+  "AnchorY": 344.0,
+  "States": [
+    {
+      "State": "Idle",
+      "Layers": [],
+      "Tracks": [
+        {
+          "Name": "beak_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/beak_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "beak_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/beak_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "body_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/body_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 4,
+              "Rotation": -1.5,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "body_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/body_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_left_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_left_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "leg_left_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_right_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_right_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "leg_right_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_right_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_right_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_left_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_left_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "eye",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/eye.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        }
+      ],
+      "FrameDurationMs": 550,
+      "Loop": true,
+      "PingPong": true,
+      "Tween": true
+    },
+    {
+      "State": "Walk",
+      "Layers": [],
+      "Tracks": [
+        {
+          "Name": "beak_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/beak_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "beak_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/beak_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "body_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/body_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": -4,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": -4,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "body_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/body_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_left_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_left_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "leg_left_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_right_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_right_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "leg_right_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_right_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_right_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": -12,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 12,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_left_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_left_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 12,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": -12,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "eye",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/eye.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        }
+      ],
+      "FrameDurationMs": 150,
+      "Loop": true,
+      "PingPong": false,
+      "Tween": true
+    },
+    {
+      "State": "Attack",
+      "Layers": [],
+      "Tracks": [
+        {
+          "Name": "beak_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/beak_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "beak_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/beak_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "body_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/body_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": -8,
+              "Y": 0,
+              "Rotation": -10,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 14,
+              "Y": 0,
+              "Rotation": 16,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "body_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/body_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_left_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_left_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "leg_left_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_right_shade",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_right_shade.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "leg_right_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_right_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_right_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "leg_left_fill",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/leg_left_fill.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        },
+        {
+          "Name": "eye",
+          "Frames": [
+            {
+              "Image": "monsters/bird/idle/01/eye.png",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            },
+            {
+              "Image": "",
+              "X": 0,
+              "Y": 0,
+              "Rotation": 0,
+              "Scale": 1
+            }
+          ],
+          "PivotX": 292.0,
+          "PivotY": 182.0,
+          "Follows": "body_fill",
+          "Opacity": 1,
+          "Hidden": false,
+          "Effects": []
+        }
+      ],
+      "FrameDurationMs": 110,
+      "Loop": false,
+      "PingPong": false,
+      "Tween": true
+    }
+  ],
+  "Notes": "Frame art test: one drawing (idle/01), moved per frame. Pivots at the hips; beak, eye and shade follow the body."
+}
