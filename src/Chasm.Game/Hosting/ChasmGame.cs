@@ -256,6 +256,7 @@ public sealed class ChasmGame : Microsoft.Xna.Framework.Game
             Defs = defs,
             DefReload = new DefHotReload(defs, paths.Defs),
             Textures = textures,
+            Shaders = new ShaderStore(GraphicsDevice, paths),
             Fonts = fonts,
             Draw = new Draw(GraphicsDevice, textures, fonts),
             Canvas = new Canvas(GraphicsDevice),

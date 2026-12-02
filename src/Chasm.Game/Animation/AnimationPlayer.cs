@@ -74,7 +74,7 @@ public sealed class AnimationPlayer
     }
 
     public void Draw(RenderQueue queue, TextureStore textures, Draw draw, Vector2 feet, Facing facing,
-        Color tint, string label, RenderLayer layer = RenderLayer.Entities, float? sortY = null)
+        Color tint, string label, RenderLayer layer = RenderLayer.Entities, float? sortY = null, Effect? effect = null)
     {
         float sort = sortY ?? feet.Y;
         if (_state is null || !_state.HasArt)
@@ -109,16 +109,16 @@ public sealed class AnimationPlayer
             {
                 float t = clock.FrameProgress;
                 var next = SourceRect(tex, def, Math.Max(0, clock.NextFrame));
-                queue.Sprite(layer, layerSort, tex, dest, src, tint * (1 - t), fx);
-                queue.Sprite(layer, layerSort, tex, dest, next, tint * t, fx);
+                queue.Sprite(layer, layerSort, tex, dest, src, tint * (1 - t), fx, effect);
+                queue.Sprite(layer, layerSort, tex, dest, next, tint * t, fx, effect);
             }
             else
             {
-                queue.Sprite(layer, layerSort, tex, dest, src, tint, fx);
+                queue.Sprite(layer, layerSort, tex, dest, src, tint, fx, effect);
             }
         }
 
-        if (_state.Tracks.Count > 0) DrawTracks(queue, textures, feet, facing, tint, layer, sort + _state.Layers.Count * 0.001f, setScale);
+        if (_state.Tracks.Count > 0) DrawTracks(queue, textures, feet, facing, tint, layer, sort + _state.Layers.Count * 0.001f, setScale, effect);
     }
 
     // ------------------------------------------------------------------ frame art
@@ -189,7 +189,7 @@ public sealed class AnimationPlayer
         return Anchor(textures) + d;
     }
 
-    private void DrawTracks(RenderQueue queue, TextureStore textures, Vector2 feet, Facing facing, Color tint, RenderLayer layer, float sort, float setScale)
+    private void DrawTracks(RenderQueue queue, TextureStore textures, Vector2 feet, Facing facing, Color tint, RenderLayer layer, float sort, float setScale, Effect? effect)
     {
         var state = _state!;
         var at = FramePosition();
@@ -218,7 +218,7 @@ public sealed class AnimationPlayer
             var color = tint * track.Opacity;
             var fx = mirror ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
             var drawTex = tex;
-            queue.Add(layer, sort + i * 0.001f, b => b.Draw(drawTex, pos, null, color, rot, origin, scale, fx, 0));
+            queue.Add(layer, sort + i * 0.001f, b => b.Draw(drawTex, pos, null, color, rot, origin, scale, fx, 0), effect);
         }
     }
 

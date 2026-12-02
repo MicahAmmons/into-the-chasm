@@ -21,6 +21,7 @@ public sealed class GameServices
     public required DefRegistry Defs { get; init; }
     public required DefHotReload DefReload { get; init; }
     public required TextureStore Textures { get; init; }
+    public required ShaderStore Shaders { get; init; }
     public required FontStore Fonts { get; init; }
     public required Draw Draw { get; init; }
     public required Canvas Canvas { get; init; }

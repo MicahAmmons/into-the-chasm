@@ -11,4 +11,22 @@
     <!-- Runtime-loaded content (PNG/JSON) lives in /content at the repo root and is copied next to the exe. -->
     <None Include="..\..\content\**\*" Link="content\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!--
+    Shaders: content/shaders/game/*.fx compile to *.mgfxo (OpenGL, for DesktopGL) with MonoGame's
+    mgfxc from the repo's tool manifest. Windows only (elsewhere mgfxc needs Wine); the compiled
+    files are committed, so other machines just load them. Only changed shaders recompile.
+  -->
+  <PropertyGroup>
+    <ChasmRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\'))</ChasmRepoRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ChasmShader Include="$(ChasmRepoRoot)content\shaders\game\*.fx" />
+  </ItemGroup>
+  <Target Name="ChasmCompileShaders" BeforeTargets="BeforeBuild" Condition="'$(OS)' == 'Windows_NT' And '@(ChasmShader)' != ''"
+          Inputs="@(ChasmShader)" Outputs="@(ChasmShader->'%(RootDir)%(Directory)%(Filename).mgfxo')">
+    <Exec Command="dotnet tool restore" WorkingDirectory="$(ChasmRepoRoot)" StandardOutputImportance="low" />
+    <Exec Command="dotnet mgfxc &quot;%(ChasmShader.FullPath)&quot; &quot;%(ChasmShader.RootDir)%(ChasmShader.Directory)%(ChasmShader.Filename).mgfxo&quot; /Profile:OpenGL"
+          WorkingDirectory="$(ChasmRepoRoot)" />
+  </Target>
 </Project>
