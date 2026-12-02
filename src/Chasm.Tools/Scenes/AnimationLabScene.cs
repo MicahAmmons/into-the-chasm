@@ -49,6 +49,7 @@ public sealed partial class AnimationLabScene : Scene
     private readonly RenderQueue _queue = new();
 
     private bool _grid = true, _paused, _backToIdle = true;
+    private bool _showFx = Environment.GetEnvironmentVariable("CHASM_SHOWFX") == "1";
     private float _speed = 1f;
     private bool _panning;
     private PlayMonster? _focusPending;   // zoom in once the view has its size (first frame)
@@ -72,7 +73,7 @@ public sealed partial class AnimationLabScene : Scene
         if (_startTile is not null && Services.Defs.TryGet<TileDef>(_startTile, out var t)) _tile = t;
         _monsterId = Services.Defs.All<MonsterDef>().FirstOrDefault(m => m.Id == "turtle")?.Id ?? Services.Defs.All<MonsterDef>().FirstOrDefault()?.Id;
 
-        // Dev convenience for automated checks: CHASM_LAB=<monster>@<q>,<r>[:<State>[:zoom[:<frame>]]]
+        // Dev convenience for automated checks: CHASM_LAB=<monster>@<q>,<r>[:<State>[:zoom[:<frame>[:<layer index>]]]]
         if (_tile is not null && Environment.GetEnvironmentVariable("CHASM_LAB") is { Length: > 0 } lab)
         {
             var parts = lab.Split('@', ':');
@@ -82,7 +83,7 @@ public sealed partial class AnimationLabScene : Scene
                 _monsterId = parts[0];
                 if (parts.Length >= 3 && Enum.TryParse<AnimState>(parts[2], true, out var st) && _selected is { } sel) PlayState(sel, st);
                 if (parts.Length >= 4 && parts[3] == "zoom" && _selected is { } z) _focusPending = z;
-                if (parts.Length >= 5 && int.TryParse(parts[4], out int fr) && _selected is { } h) { HoldAt(h, fr); _selTrack = 2; }
+                if (parts.Length >= 5 && int.TryParse(parts[4], out int fr) && _selected is { } h) { HoldAt(h, fr); _selTrack = parts.Length >= 6 && int.TryParse(parts[5], out int tr) ? tr : 2; }
             }
         }
     }
@@ -186,7 +187,9 @@ public sealed partial class AnimationLabScene : Scene
         if (!Services.Defs.TryGet<MonsterDef>(monsterId, out var def)) return;
         var anim = WorkingFor(def.Animation);
         _spawned.RemoveAll(x => x.Cell == cell);   // one per cell
-        var m = new PlayMonster { Def = def, Anim = new AnimationPlayer(anim) { PlaceholderSize = new(90, 70), Speed = _speed }, Cell = cell };
+        var m = new PlayMonster { Def = def, Anim = new AnimationPlayer(anim) { PlaceholderSize = new(90, 70), Speed = _speed, ShowEffectLayers = _showFx }, Cell = cell };
+        // Mist looks: the monster's home floor (or the floor of the tile it's on), the current floor, or a fixed preset.
+        m.Anim.MistLooks = e => MistMaterials.Resolve(e, def.HomeFloor, _tile?.Floor, Services.Defs);
         _spawned.Add(m);
         _selected = m;
         _selTrack = -1;
@@ -309,6 +312,8 @@ public sealed partial class AnimationLabScene : Scene
 
         Ui.Section("View");
         ShaderTestRow();
+        if (ImGui.Checkbox("Show effect layers", ref _showFx)) foreach (var sp in _spawned) sp.Anim.ShowEffectLayers = _showFx;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draw the fx_ layers (where smoke, trails and puffs come from) in see-through red.");
         ImGui.Checkbox("Grid (F4)", ref _grid);
         ImGui.SameLine();
         if (ImGui.Button("Fit (F)")) Services.Canvas.ResetView();
@@ -327,6 +332,8 @@ public sealed partial class AnimationLabScene : Scene
             return;
         }
         const float label = 70;
+        Ui.Colored(Ui.Muted, m.Def.HomeFloor is int hf0 ? $"Home floor {hf0} (its mist comes from there)" : "No home floor set: its mist comes from the floor it's on");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Set the home floor on the monster (Edit monster...).");
 
         // Preview only (not saved): facing and playback speed.
         ImGui.TextUnformatted("Faces"); ImGui.SameLine(label);

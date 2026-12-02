@@ -385,7 +385,7 @@ public sealed partial class AnimationLabScene
 
         // Effects
         ImGui.Spacing();
-        ImGui.TextUnformatted("Effects");
+        ImGui.TextUnformatted(track.Role == TrackRole.Art ? "Effects" : $"Effects  ({track.Role} layer: not drawn, only shapes its effects)");
         int removeFx = -1;
         for (int i = 0; i < track.Effects.Count; i++)
         {
@@ -393,18 +393,27 @@ public sealed partial class AnimationLabScene
             ImGui.PushID("fx" + i);
             bool en = e.Enabled;
             if (ImGui.Checkbox($"{e.Kind}##en", ref en)) { e.Enabled = en; Edited(def); }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Scroll (placeholder): the art slides across itself and wraps round, inside the layer's own shape. Runs on its own clock, smoothly across frames.");
-            ImGui.SameLine(label);
-            var sp = new Num.Vector2(e.SpeedX, e.SpeedY);
-            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 34);
-            if (ImGui.DragFloat2("##speed", ref sp, 0.5f, -2000, 2000, "%.0f px/s")) { e.SpeedX = sp.X; e.SpeedY = sp.Y; Edited(def); }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Speed across (+ right) and down (+ down), canvas pixels per second.");
-            ImGui.SameLine(0, 4);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(e.Kind == TrackEffectKind.Scroll
+                ? "Scroll (placeholder): the art slides across itself and wraps round, inside the layer's own shape."
+                : "Mist: smoke from this layer's shape, spilling past its outline. Its look comes from the clouds (see Look).");
+            ImGui.SameLine(ImGui.GetContentRegionAvail().X - 18);
             if (ImGui.Button("x", new Num.Vector2(26, 0))) removeFx = i;
+            if (e.Kind == TrackEffectKind.Scroll)
+            {
+                var sp = new Num.Vector2(e.SpeedX, e.SpeedY);
+                ImGui.TextUnformatted("Speed"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
+                if (ImGui.DragFloat2("##speed", ref sp, 0.5f, -2000, 2000, "%.0f px/s")) { e.SpeedX = sp.X; e.SpeedY = sp.Y; Edited(def); }
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("Speed across (+ right) and down (+ down), canvas pixels per second.");
+            }
+            else MistControls(m, def, e, label);
             ImGui.PopID();
+            ImGui.Separator();
         }
         if (removeFx >= 0) { track.Effects.RemoveAt(removeFx); Edited(def); }
-        if (ImGui.Button("+ Scroll effect")) { track.Effects.Add(new TrackEffect()); Edited(def); }
+        if (ImGui.Button("+ Mist")) { track.Effects.Add(TrackEffect.MistFor(track.Role)); Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Smoke from this layer's shape. Shown still for now (its shape, reach and colour); it starts moving in the next step.");
+        ImGui.SameLine();
+        if (track.Role == TrackRole.Art && ImGui.Button("+ Scroll")) { track.Effects.Add(new TrackEffect()); Edited(def); }
 
         // The selected frame of this layer
         Ui.Section($"Frame {frame + 1} of {track}");
@@ -442,18 +451,81 @@ public sealed partial class AnimationLabScene
         Ui.Hint("Drag the numbers (or double-click to type). Movement is around the layer's pivot, and adds to whatever it follows.");
     }
 
+    private static readonly string[] Sources = { "Home", "Current", "Fixed" };
+
+    /// <summary>A mist effect's settings: its shape (mode, reach, direction...) and its look (which clouds).</summary>
+    private void MistControls(PlayMonster m, AnimationDef def, TrackEffect e, float label)
+    {
+        int mode = (int)e.Mode;
+        ImGui.TextUnformatted("Mode"); ImGui.SameLine(label);
+        if (ImGui.RadioButton("Billow", ref mode, 0)) { e.Mode = MistMode.Billow; Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Churns in place and spills past the outline on every side.");
+        ImGui.SameLine();
+        if (ImGui.RadioButton("Trail", ref mode, 1)) { e.Mode = MistMode.Trail; Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Streams off in one direction.");
+        float reach = e.Reach, dens = e.Density, dir = e.Direction, puff = e.PuffSize, boil = e.Boil;
+        ImGui.TextUnformatted("Reach"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderFloat("##reach", ref reach, 0, 160, "%.0f px")) { e.Reach = reach; Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("How far it spills past the outline (canvas pixels).");
+        if (e.Mode == MistMode.Trail)
+        {
+            ImGui.TextUnformatted("Direction"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
+            if (ImGui.SliderFloat("##dir", ref dir, 0, 360, "%.0f deg")) { e.Direction = dir; Edited(def); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Which way the wisps stream: 0 right, 90 down, 180 left, 270 up (as the art faces; it mirrors with the creature).");
+        }
+        ImGui.TextUnformatted("Density"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderFloat("##dens", ref dens, 0, 1, "%.2f")) { e.Density = dens; Edited(def); }
+        bool edge = e.EdgeOnly;
+        if (ImGui.Checkbox("Edge only", ref edge)) { e.EdgeOnly = edge; Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Only near the outline: the middle of the shape stays clear.");
+        ImGui.TextDisabled("Moves in the next step:");
+        ImGui.TextUnformatted("Puff size"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderFloat("##puff", ref puff, 0.1f, 8, "%.2fx", ImGuiSliderFlags.Logarithmic)) { e.PuffSize = puff; Edited(def); }
+        ImGui.TextUnformatted("Boil"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderFloat("##boil", ref boil, 0, 8, "%.2fx")) { e.Boil = boil; Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("How fast it churns / streams (1 = the clouds' own speed).");
+
+        // Look: which clouds it borrows from.
+        int src = (int)e.Source;
+        ImGui.TextUnformatted("Look"); ImGui.SameLine(label);
+        for (int k = 0; k < Sources.Length; k++)
+        {
+            if (k > 0) ImGui.SameLine();
+            if (ImGui.RadioButton(Sources[k] + "##src", ref src, k)) { e.Source = (MistSource)k; Edited(def); }
+        }
+        if (ImGui.IsItemHovered() || ImGui.IsItemActive()) { }
+        if (e.Source == MistSource.Fixed)
+        {
+            ImGui.TextUnformatted("Preset"); ImGui.SameLine(label); ImGui.SetNextItemWidth(-1);
+            var presets = Services.Defs.All<Chasm.Core.World.CloudPrefabDef>().OrderBy(p => p.DisplayName).ToList();
+            string cur = presets.FirstOrDefault(p => p.Id == e.Preset)?.DisplayName ?? "(just a colour)";
+            if (ImGui.BeginCombo("##preset", cur))
+            {
+                if (ImGui.Selectable("(just a colour)", e.Preset.Length == 0)) { e.Preset = ""; Edited(def); }
+                foreach (var p in presets) if (ImGui.Selectable(p.DisplayName + "##" + p.Id, e.Preset == p.Id)) { e.Preset = p.Id; Edited(def); }
+                ImGui.EndCombo();
+            }
+        }
+        bool own = e.Tint is not null;
+        if (ImGui.Checkbox("Own colour", ref own)) { e.Tint = own ? (m.Anim.MistLooks?.Invoke(e).Tint ?? "#ffffff") : null; Edited(def); }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Off: the clouds' own colour. On: this colour instead.");
+        if (e.Tint is not null)
+        {
+            ImGui.SameLine();
+            var col = Chasm.Tools.MapEditor.MapEditorScene.HexToColorPublic(e.Tint);
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - Ui.PickWidth);
+            if (Ui.ColorEdit3("##mtint", ref col, ImGuiColorEditFlags.DisplayHex)) { e.Tint = Chasm.Tools.MapEditor.MapEditorScene.ColorToHexPublic(col); Edited(def); }
+        }
+        var look = m.Anim.MistLooks?.Invoke(e) ?? MistLook.Plain;
+        var swatch = Chasm.Tools.MapEditor.MapEditorScene.HexToColorPublic(look.Tint);
+        ImGui.ColorButton("##sw", new Num.Vector4(swatch, 1), ImGuiColorEditFlags.NoTooltip, new Num.Vector2(16, 16));
+        ImGui.SameLine();
+        Ui.ColoredWrapped(Ui.Muted, "From " + look.From);
+    }
+
     // ------------------------------------------------------------------ frame art: timeline
 
-    /// <summary>Every layer gets one entry per frame (new ones keep the picture and copy the movement).</summary>
-    private static void Normalize(AnimationStateDef state)
-    {
-        int n = Math.Max(1, state.FrameCount);
-        foreach (var t in state.Tracks)
-        {
-            if (t.Frames.Count == 0) t.Frames.Add(new TrackFrame());
-            while (t.Frames.Count < n) { var c = t.Frames[^1].Copy(); c.Image = ""; t.Frames.Add(c); }
-        }
-    }
+    private static void Normalize(AnimationStateDef state) => state.NormalizeFrames();
 
     private void Timeline(PlayMonster m)
     {
@@ -542,7 +614,7 @@ public sealed partial class AnimationLabScene
                 ImGui.TableNextRow();
                 ImGui.TableSetColumnIndex(0);
                 ImGui.PushID("tr" + r);
-                string label = (t.Follows.Length > 0 ? "   " : "") + t + (t.Hidden ? "  (hidden)" : "") + (t.Effects.Any(e => e.Enabled) ? "  [fx]" : "");
+                string label = (t.Follows.Length > 0 ? "   " : "") + (t.Role != TrackRole.Art ? $"[{t.Role}] " : "") + t + (t.Hidden ? "  (hidden)" : "") + (t.Effects.Any(e => e.Enabled) ? "  +fx" : "");
                 if (t.Hidden) ImGui.PushStyleColor(ImGuiCol.Text, Ui.Muted);
                 if (ImGui.Selectable(label, _selTrack == r, ImGuiSelectableFlags.None, new Num.Vector2(nameW - 8, 0))) { _selTrack = r; _pick = Pick.None; }
                 if (t.Hidden) ImGui.PopStyleColor();

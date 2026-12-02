@@ -346,6 +346,10 @@ public sealed partial class MapEditorScene
         return true;
     }
 
+    /// <summary>For other tools: #RRGGBB to a colour picker value and back.</summary>
+    public static Num.Vector3 HexToColorPublic(string? hex) => HexToColor(hex);
+    public static string ColorToHexPublic(Num.Vector3 c) => ColorToHex(c);
+
     private static Num.Vector3 HexToColor(string? hex)
     {
         if (hex is null) return Num.Vector3.One;

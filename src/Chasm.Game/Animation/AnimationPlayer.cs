@@ -32,6 +32,12 @@ public sealed class AnimationPlayer
     /// <summary>Size of the placeholder box when there is no art.</summary>
     public Point PlaceholderSize { get; set; } = new(70, 90);
 
+    /// <summary>Where mist effects get their look (the monster's home floor, the floor it's on...). Null = plain white mist.</summary>
+    public Func<TrackEffect, MistLook>? MistLooks { get; set; }
+
+    /// <summary>Also draw the effect layers (fx_smoke / fx_trail / fx_emit blobs), in see-through red. Editors use it.</summary>
+    public bool ShowEffectLayers { get; set; }
+
     /// <summary>Show this frame of the frame art (no movement between frames). Null = play normally. Editors use it.</summary>
     public int? HoldFrame { get; set; }
 
@@ -203,7 +209,8 @@ public sealed class AnimationPlayer
             if (key.Length == 0) continue;
             var tex = textures.Get(key);
             if (textures.IsPlaceholder(tex)) continue;
-            if (track.Effects.FirstOrDefault(e => e.Enabled && e.Kind == TrackEffectKind.Scroll) is { } scroll)
+            bool art = track.Role == TrackRole.Art;
+            if (art && track.Effects.FirstOrDefault(e => e.Enabled && e.Kind == TrackEffectKind.Scroll) is { } scroll)
             {
                 if (!_scrolls.TryGetValue(track, out var se)) _scrolls[track] = se = new ScrollEffect();
                 tex = se.Apply(tex, scroll.SpeedX * _fxTime, scroll.SpeedY * _fxTime);
@@ -217,8 +224,30 @@ public sealed class AnimationPlayer
             float scale = pose.Scale * setScale;
             var color = tint * track.Opacity;
             var fx = mirror ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+            float layerSort = sort + i * 0.001f;
+
+            // Mist from this layer's shape: behind the layer itself when it's art.
+            foreach (var mist in track.Effects)
+            {
+                if (!mist.Enabled || mist.Kind != TrackEffectKind.Mist || track.Role == TrackRole.Emitter) continue;
+                var look = MistLooks?.Invoke(mist) ?? MistLook.Plain;
+                var field = MistShapes.FieldOf(textures.Get(key), MistShapes.PadFor(mist.Reach));
+                var shape = MistShapes.ShapeOf(field, mist);
+                var mistColor = Chasm.Game.World.TileRenderer.ParseColor(look.Tint, Color.White) * (look.Opacity * track.Opacity) * (tint.A / 255f);
+                var mistOrigin = new Vector2(mirror ? field.Width - (track.PivotX + field.Pad) : track.PivotX + field.Pad, track.PivotY + field.Pad);
+                queue.Add(layer, layerSort - (art ? 0.0004f : 0), b => b.Draw(shape, pos, null, mistColor, rot, mistOrigin, scale, fx, 0), effect);
+            }
+
+            if (!art)
+            {
+                if (!ShowEffectLayers) continue;
+                var red = new Color(255, 60, 60) * 0.45f;
+                var maskTex = tex;
+                queue.Add(RenderLayer.WorldUi, layerSort, b => b.Draw(maskTex, pos, null, red, rot, origin, scale, fx, 0));
+                continue;
+            }
             var drawTex = tex;
-            queue.Add(layer, sort + i * 0.001f, b => b.Draw(drawTex, pos, null, color, rot, origin, scale, fx, 0), effect);
+            queue.Add(layer, layerSort, b => b.Draw(drawTex, pos, null, color, rot, origin, scale, fx, 0), effect);
         }
     }
 

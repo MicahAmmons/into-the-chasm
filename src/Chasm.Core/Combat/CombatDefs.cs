@@ -148,6 +148,8 @@ public sealed class MonsterDef : Def
 {
     [Multiline] public string Description { get; set; } = "";
     [Ref(typeof(AnimationDef))] public string Animation { get; set; } = "";
+    [Tooltip("The floor it comes from: its mist and smoke use that floor's clouds wherever it goes (unless an effect says otherwise). Empty = the floor it's on.")]
+    public int? HomeFloor { get; set; }
     [Texture, Tooltip("Small portrait for turn order and buttons.")] public string Icon { get; set; } = "";
     [Ref(typeof(ElementDef))] public string Element { get; set; } = "";
 

@@ -10,26 +10,46 @@ for a monster (or anything animated).
 - Each frame is a stack of layers (body, beak, legs, eye...). Keep a layer's name the same in
   every frame. Parts that should move on their own (a head for a peck, a tail flick) need their
   own layer.
-- Export with **Share > PNG Files** (one PNG per layer, full canvas). Layer order is lost in the
-  export, so say the order (back to front) when sending.
+- **Number the layers** back to front: `01 beak fill`, `02 body fill`... The import reads the
+  draw order from the numbers (Procreate's export loses it) and drops them.
+- **Effect layers**: don't paint smoke, paint where it goes. A flat blob in any colour (red is easy
+  to see); its opacity is the density, so a soft brush gives thick smoke thinning out.
+  - `fx_smoke_<name>`: smoke billows from this area.
+  - `fx_trail_<name>`: wisps stream off from here (direction set in the lab).
+  - `fx_emit_<name>`: a dot where puffs come out.
+  Its place in the stack decides whether the smoke is behind or in front of the body. These layers
+  aren't drawn; they only shape their effects.
+- Export with **Share > PNG Files** (one PNG per layer, full canvas).
 
 ## 2. Import (Claude does this)
 
-- Files go to `content/art/monsters/<creature>/<animation>/<frame>/<layer>.png`,
-  e.g. `monsters/bird/idle/01/body_fill.png`. Lowercase, underscores.
-- **Shrink on import to about 3x game size** (the bird's 1020 px canvas became 384 px). Big
-  originals stay in Procreate, not in git, which keeps the repository small. If an asset must stay
-  full size, say so when sending it.
-- Shrink with premultiplied alpha (PIL: `convert('RGBa')`, resize, `convert('RGBA')`) so edges
-  don't get dark fringes.
-- Write or extend `content/defs/animations/<creature>.json`:
-  - `Kind` (Monster: should have Idle, Walk, Attack; missing ones play Idle).
-  - `Scale` (game size; 1/3 for art imported at 3x), `ArtFaces`, `AnchorX/AnchorY` (the feet, in
-    canvas pixels).
-  - One state per animation with one **track** per layer, in draw order (first = back). Each track
-    has a frame list: `Image` on a frame where the picture changes, empty to keep the one before.
-  - `Follows` links parts that move together (beak, eye and shade lines follow the body).
-- Make sure the monster (`content/defs/monsters/<creature>.json`) points at the animation.
+```
+ChasmTools --import-frames <folder> --creature bird --animation Idle --frame 1
+```
+
+(`dotnet run --project src/Chasm.Tools -- --import-frames ...`). It:
+
+- Writes `content/art/monsters/<creature>/<animation>/<frame>/<layer>.png`, e.g.
+  `monsters/bird/idle/01/body_fill.png` (names lowercase, underscores, order numbers dropped).
+- **Shrinks to a 384 px canvas** (about 3x game size; `--canvas <px>` to change, `--keep-size` to
+  keep an asset full size) with premultiplied alpha, so edges don't get dark fringes. Big originals
+  stay in Procreate, not in git, which keeps the repository small.
+- Adds the frame to `content/defs/animations/<creature>.json` (making it if new: Kind Monster,
+  Scale 1/3, feet at the bottom middle of the art): one **track** per layer, in draw order, each
+  with a frame list (`Image` where the picture changes, empty to keep the one before). New layers
+  get a pivot in their middle; fx_smoke / fx_trail layers get a Mist effect.
+- Makes a placeholder monster for a new creature so it shows in the Animation Lab.
+
+Then in the lab: set pivots, `Follows` (beak, eye and shade lines follow the body) and the feet.
+
+## Mist looks: home floor
+
+A monster's mist borrows its look (texture, colour, drift) from the clouds:
+
+- **Home** (default): its home floor's clouds, wherever it goes (set `HomeFloor` on the monster;
+  empty = the floor it's on). A summon from floor 1 still carries floor 1's mist on floor 5.
+- **Current**: the clouds of the floor it's on.
+- **Fixed**: a chosen cloud preset, or just a colour.
 
 ## 3. Tune (Animation Lab)
 

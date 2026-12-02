@@ -91,3 +91,60 @@ public class FrameArtTests
         Assert.Null(new AnimationDef().AnchorX);   // empty = bottom middle
     }
 }
+
+/// <summary>Mist groundwork: layer names, distance maps, where a mist's look comes from.</summary>
+public class MistTests
+{
+    [Theory]
+    [InlineData("03 body_fill.png", 3, "body_fill", TrackRole.Art)]
+    [InlineData("03_Body Fill.png", 3, "body_fill", TrackRole.Art)]
+    [InlineData("body_fill.png", null, "body_fill", TrackRole.Art)]
+    [InlineData("10 fx trail tail.png", 10, "fx_trail_tail", TrackRole.Trail)]
+    [InlineData("fx_smoke_back.png", null, "fx_smoke_back", TrackRole.Smoke)]
+    [InlineData("7-fx_emit nostrils.png", 7, "fx_emit_nostrils", TrackRole.Emitter)]
+    public void Layer_names_give_order_name_and_role(string file, int? order, string name, TrackRole role)
+    {
+        var p = FrameNames.Parse(file);
+        Assert.Equal(order, p.Order);
+        Assert.Equal(name, p.Name);
+        Assert.Equal(role, p.Role);
+    }
+
+    [Fact]
+    public void Distance_is_negative_inside_and_grows_outside()
+    {
+        int w = 21, h = 21;
+        var a = new float[w * h];
+        for (int y = 8; y <= 12; y++) for (int x = 8; x <= 12; x++) a[y * w + x] = 1;   // a 5x5 square
+        var d = Chasm.Core.Animation.DistanceField.Compute(a, w, h);
+        Assert.True(d[10 * w + 10] < -2);                       // the middle, deep inside
+        Assert.InRange(d[10 * w + 13], 0.4f, 0.6f);             // just outside the right edge
+        Assert.InRange(d[10 * w + 18], 5.4f, 5.6f);             // six pixels right of the edge
+        Assert.True(d[2 * w + 2] > d[10 * w + 18]);             // a far corner is further
+    }
+
+    private static Chasm.Core.Content.DefRegistry Registry()
+    {
+        var reg = new Chasm.Core.Content.DefRegistry();
+        reg.Put(new Chasm.Core.World.FloorDef { Id = "f1", Number = 1, Name = "Moss", Clouds = new() { new Chasm.Core.World.CloudLayer { Name = "green", Texture = "a.png", Tint = "#00ff00" } } });
+        reg.Put(new Chasm.Core.World.FloorDef { Id = "f2", Number = 2, Name = "Acid", Clouds = new() { new Chasm.Core.World.CloudLayer { Name = "yellow", Texture = "b.png", Tint = "#ffff00" } } });
+        reg.Put(new Chasm.Core.World.CloudPrefabDef { Id = "storm", Name = "Storm", Layers = { new Chasm.Core.World.CloudLayer { Name = "grey", Texture = "c.png", Tint = "#808080" } } });
+        return reg;
+    }
+
+    [Fact]
+    public void Home_mist_comes_with_the_monster_and_current_mist_from_where_it_is()
+    {
+        var reg = Registry();
+        var home = new TrackEffect { Kind = TrackEffectKind.Mist, Source = MistSource.Home };
+        Assert.Equal("#00ff00", MistMaterials.Resolve(home, homeFloor: 1, currentFloor: 2, reg).Tint);   // floor 1's mist on floor 2
+        Assert.Equal("#ffff00", MistMaterials.Resolve(home, homeFloor: null, currentFloor: 2, reg).Tint); // no home: the floor it's on
+        var current = new TrackEffect { Kind = TrackEffectKind.Mist, Source = MistSource.Current };
+        Assert.Equal("#ffff00", MistMaterials.Resolve(current, homeFloor: 1, currentFloor: 2, reg).Tint);
+        var fixedLook = new TrackEffect { Kind = TrackEffectKind.Mist, Source = MistSource.Fixed, Preset = "storm" };
+        Assert.Equal("c.png", MistMaterials.Resolve(fixedLook, 1, 2, reg).Texture);
+        var own = new TrackEffect { Kind = TrackEffectKind.Mist, Source = MistSource.Home, Tint = "#ff00ff" };
+        Assert.Equal("#ff00ff", MistMaterials.Resolve(own, 1, 2, reg).Tint);                              // own colour wins
+        Assert.Equal(MistLook.Plain.Texture, MistMaterials.Resolve(home, 9, 9, reg).Texture);             // no such floor: plain mist
+    }
+}

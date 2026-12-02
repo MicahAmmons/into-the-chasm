@@ -59,6 +59,24 @@ if (args.Contains("--generate-edges"))
     return;
 }
 
+// --import-frames <folder> --creature <id> --animation <Idle|Walk|...> --frame <n> [--canvas <px> | --scale <f> | --keep-size]
+// Imports one frame of layered Procreate art (see docs/animation-pipeline.md).
+if (args.Contains("--import-frames"))
+{
+    Chasm.Core.Serialization.ChasmJson.RegisterAssembly(typeof(ChasmGame).Assembly);
+    var ip = Chasm.Game.Assets.ContentPaths.Resolve();
+    var reg = new Chasm.Core.Content.DefRegistry();
+    reg.LoadAll(ip.Defs);
+    string? Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+    var folder = Arg("--import-frames")!;
+    var state = Enum.Parse<Chasm.Core.Animation.AnimState>(Arg("--animation") ?? "Idle", ignoreCase: true);
+    int? canvas = args.Contains("--keep-size") || Arg("--scale") is not null ? null : int.Parse(Arg("--canvas") ?? "384");
+    float? scale = Arg("--scale") is { } sc ? float.Parse(sc, System.Globalization.CultureInfo.InvariantCulture) : null;
+    var opts = new Chasm.Tools.Art.FrameImport.Options(Arg("--creature") ?? Path.GetFileName(Path.GetFullPath(folder)), state, int.Parse(Arg("--frame") ?? "1"), canvas, scale);
+    foreach (var line in Chasm.Tools.Art.FrameImport.Run(folder, opts, ip.Art, reg)) Console.WriteLine(line);
+    return;
+}
+
 // --generate-art: (re)build the placeholder art pack in content/art/placeholder.
 if (args.Contains("--generate-art"))
 {

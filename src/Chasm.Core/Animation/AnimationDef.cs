@@ -92,6 +92,17 @@ public sealed class AnimationStateDef
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasArt => Layers.Count > 0 || Tracks.Count > 0;
 
+    /// <summary>Gives every layer one entry per frame (added ones keep the picture and copy the movement).</summary>
+    public void NormalizeFrames()
+    {
+        int n = Math.Max(1, FrameCount);
+        foreach (var t in Tracks)
+        {
+            if (t.Frames.Count == 0) t.Frames.Add(new TrackFrame());
+            while (t.Frames.Count < n) { var c = t.Frames[^1].Copy(); c.Image = ""; t.Frames.Add(c); }
+        }
+    }
+
     /// <summary>The frame art's timing as a layer, so it plays with the same clock as sheet layers.</summary>
     public AnimationLayerDef TrackTiming() => new() { FrameCount = Math.Max(1, FrameCount), FrameDurationMs = FrameDurationMs, Loop = Loop, PingPong = PingPong };
 
@@ -105,6 +116,9 @@ public sealed class AnimationStateDef
 public sealed class AnimationTrackDef
 {
     public string Name { get; set; } = "";
+
+    [Tooltip("Art is drawn. Smoke / Trail / Emitter layers (fx_ in Procreate) only say where effects go; they aren't drawn.")]
+    public TrackRole Role { get; set; } = TrackRole.Art;
 
     [Tooltip("One entry per frame. A frame with no picture keeps the picture before it.")]
     public List<TrackFrame> Frames { get; set; } = new();
@@ -151,16 +165,48 @@ public sealed class TrackFrame
     public TrackFrame Copy() => new() { Image = Image, X = X, Y = Y, Rotation = Rotation, Scale = Scale };
 }
 
-/// <summary>Scroll: slides the art across itself and wraps round, kept inside the layer's own shape.</summary>
-public enum TrackEffectKind { Scroll }
+/// <summary>
+/// Scroll: slides the art across itself and wraps round, kept inside the layer's own shape.
+/// Mist: smoke from the layer's shape, spilling past its outline (billowing, or trailing off).
+/// </summary>
+public enum TrackEffectKind { Scroll, Mist }
 
 /// <summary>An effect on a frame-art layer. It runs on its own clock, smoothly across frame changes.</summary>
 public sealed class TrackEffect
 {
     public TrackEffectKind Kind { get; set; } = TrackEffectKind.Scroll;
     public bool Enabled { get; set; } = true;
-    [Tooltip("Canvas pixels per second, right (+) / left (-).")] public float SpeedX { get; set; } = 20f;
-    [Tooltip("Canvas pixels per second, down (+) / up (-).")] public float SpeedY { get; set; }
+
+    // ---- Scroll
+    [Tooltip("Scroll: canvas pixels per second, right (+) / left (-).")] public float SpeedX { get; set; } = 20f;
+    [Tooltip("Scroll: canvas pixels per second, down (+) / up (-).")] public float SpeedY { get; set; }
+
+    // ---- Mist: shape
+    [Group("Mist")] public MistMode Mode { get; set; } = MistMode.Billow;
+    [Group("Mist"), Range(0, 256), Tooltip("How far it spills past the outline (canvas pixels).")] public float Reach { get; set; } = 24f;
+    [Group("Mist"), Tooltip("Trail: which way the wisps stream, in degrees (0 = right, 90 = down, 180 = left, 270 = up). Mirrors with the creature.")]
+    public float Direction { get; set; } = 180f;
+    [Group("Mist"), Range(0, 1), Tooltip("How thick the mist is.")] public float Density { get; set; } = 0.8f;
+    [Group("Mist"), Range(0.1, 8), Tooltip("Size of the puffs (1 = the cloud's own size).")] public float PuffSize { get; set; } = 1f;
+    [Group("Mist"), Range(0, 8), Tooltip("How fast it churns / streams (1 = the cloud's own speed).")] public float Boil { get; set; } = 1f;
+    [Group("Mist"), Tooltip("Only near the outline: the middle of the shape stays clear.")] public bool EdgeOnly { get; set; }
+
+    // ---- Mist: look
+    [Group("Mist look"), Tooltip("Home: the monster's home floor's clouds, wherever it goes. Current: the floor it's on. Fixed: the preset below.")]
+    public MistSource Source { get; set; } = MistSource.Home;
+    [Group("Mist look"), Ref(typeof(Chasm.Core.World.CloudPrefabDef)), Tooltip("Fixed: the cloud preset to look like (empty = just the colour).")]
+    public string Preset { get; set; } = "";
+    [Group("Mist look"), Tooltip("#RRGGBB over the clouds' own colour. Empty = the clouds' colour.")]
+    public string? Tint { get; set; }
+
+    /// <summary>A new mist effect for a layer of this role (trails stream left by default; art smokes at the edge).</summary>
+    public static TrackEffect MistFor(TrackRole role) => new()
+    {
+        Kind = TrackEffectKind.Mist,
+        Mode = role == TrackRole.Trail ? MistMode.Trail : MistMode.Billow,
+        Reach = role == TrackRole.Trail ? 48f : 24f,
+        EdgeOnly = role == TrackRole.Art,
+    };
 }
 
 public sealed class AnimationLayerDef
